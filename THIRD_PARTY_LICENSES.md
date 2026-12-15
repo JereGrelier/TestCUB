@@ -49,3 +49,13 @@ Map imagery and transport data are **not** covered by the MIT license.
 - **Service:** GTFS and real-time API endpoints
 - **Documentation:** https://pub.mecatran.com/docs/urbiplan_dev_guide_en.html
 - **Terms:** subject to Bordeaux Métropole open-data API key terms
+
+## GTFS-realtime decoding (application code)
+
+- **Component:** `js/gtfs-rt-decode.js` — minimal hand-written protobuf parser for service alerts (no third-party protobuf runtime vendored)
+- **GTFS-realtime schema reference:** https://github.com/google/transit/blob/master/gtfs-realtime/proto/gtfs-realtime.proto
+- **License:** same as application source (MIT)
+
+## EOx satellite imagery — usage note
+
+The optional EOxCloudless basemap is **CC BY-NC-SA 4.0** (non-commercial via free WMTS). It is **not** part of the MIT-licensed source code. Dark mode may apply a **CSS filter** on the map container for readability; this does not alter EOx tile licensing. See EOx section above for attribution and terms.
