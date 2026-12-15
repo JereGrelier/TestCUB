@@ -30,6 +30,8 @@ const VEHICLE_FETCH_TIMEOUT_MS = 15_000;
 const STATIC_FETCH_TIMEOUT_MS = 30_000;
 const DEPARTURE_FETCH_TIMEOUT_MS = 10_000;
 
+applyI18nDom();
+
 const statusEl = document.getElementById('status');
 const stopsToggle = document.getElementById('stops-toggle');
 const vehiclesToggle = document.getElementById('vehicles-toggle');
@@ -37,6 +39,13 @@ const routeSearchEl = document.getElementById('route-search');
 const routeListEl = document.getElementById('route-list');
 const routeResetEl = document.getElementById('route-reset');
 const highlightClearEl = document.getElementById('highlight-clear');
+const favoritesPanelEl = document.getElementById('favorites-panel');
+const shareLinkEl = document.getElementById('share-link');
+
+/** @type {ReturnType<typeof TbmFavorites.load>} */
+let favoritesData = TbmFavorites.load();
+let basemapId = 'osm';
+let urlSyncPaused = false;
 
 /** @type {L.LayerGroup} */
 let vehicleLayer;
@@ -53,7 +62,7 @@ let routesError = null;
 /** @type {string|null} */
 let stopsError = null;
 /** @type {{ kind: string, message: string }} */
-let vehiclesStatus = { kind: 'loading', message: 'Chargement des véhicules…' };
+let vehiclesStatus = { kind: 'loading', message: t('loadingVehicles') };
 /** @type {Map<string, object>} */
 const routesById = new Map();
 /** @type {Map<string, object>} */
@@ -81,6 +90,8 @@ let pendingPopupStopId = null;
 let pendingPopupVehicleId = null;
 /** @type {string|null} */
 let programmaticPopupStopId = null;
+/** @type {string|null} */
+let urlStopId = null;
 
 const map = L.map('map', { zoomControl: false }).setView(CONFIG.mapCenter, CONFIG.mapZoom);
 
@@ -119,6 +130,10 @@ function apiUrl(path) {
   return url.toString();
 }
 
+function alertsFeedUrl() {
+  return apiUrl(`/gtfsfeed/alerts/${CONFIG.feedKey}`);
+}
+
 function routeLabel(routeId) {
   const route = routesById.get(routeId);
   return route?.shortName || routeId;
@@ -139,14 +154,82 @@ function routeTextColor(routeId) {
 }
 
 function stopAccessibleName(stop) {
-  const name = stop.name || stop.id || 'inconnu';
-  return `Arrêt ${name}`;
+  const name = stop.name || stop.id || t('stopUnknown');
+  return t('stopAria', name);
 }
 
 function vehicleAccessibleName(vehicle) {
   const line = routeLabel(vehicle.routeId);
-  const id = vehicle.vehicleId ?? 'inconnu';
-  return `Véhicule ligne ${line}, ${id}`;
+  const id = vehicle.vehicleId ?? t('stopUnknown');
+  return t('vehicleAria', line, id);
+}
+
+function collectUrlState() {
+  const center = map.getCenter();
+  return {
+    filterRoutes: [...selectedRouteIds],
+    highlightRoutes: [...highlightedRouteIds],
+    stopId: urlStopId,
+    lat: center.lat,
+    lng: center.lng,
+    zoom: map.getZoom(),
+    basemap: basemapId === 'sat' ? 'sat' : 'osm',
+    vehicles: vehiclesToggle.checked,
+    stops: stopsToggle.checked,
+  };
+}
+
+let urlSyncTimer = null;
+function scheduleUrlSync() {
+  if (urlSyncPaused) return;
+  if (urlSyncTimer) clearTimeout(urlSyncTimer);
+  urlSyncTimer = setTimeout(() => {
+    TbmUrlState.replace(collectUrlState());
+  }, 200);
+}
+
+function applyBasemap(id) {
+  basemapId = id === 'sat' ? 'sat' : 'osm';
+  if (basemapId === 'sat') {
+    map.removeLayer(osmLayer);
+    satelliteLayer.addTo(map);
+  } else {
+    map.removeLayer(satelliteLayer);
+    osmLayer.addTo(map);
+  }
+}
+
+function applyUrlState(state) {
+  urlSyncPaused = true;
+  selectedRouteIds.clear();
+  for (const id of state.filterRoutes) selectedRouteIds.add(id);
+
+  vehiclesToggle.checked = state.vehicles;
+  stopsToggle.checked = state.stops;
+
+  applyBasemap(state.basemap);
+
+  if (Number.isFinite(state.lat) && Number.isFinite(state.lng) && Number.isFinite(state.zoom)) {
+    map.setView([state.lat, state.lng], state.zoom, { animate: false });
+  }
+
+  highlightedRouteIds.clear();
+  for (const id of state.highlightRoutes) highlightedRouteIds.add(id);
+  highlightClearEl.hidden = highlightedRouteIds.size === 0;
+
+  if (state.stopId) {
+    urlStopId = state.stopId;
+    pendingPopupStopId = state.stopId;
+  }
+
+  renderRouteList();
+  updateRouteListHighlightState();
+  renderRoutePolylines();
+  renderStops();
+  renderVehicles(lastVehiclePositions);
+  renderStatus();
+  urlSyncPaused = false;
+  scheduleUrlSync();
 }
 
 function isTramVehicle(vehicle) {
@@ -182,13 +265,13 @@ function stopServesHighlight(routeIds) {
 function selectedRoutesSummary() {
   if (selectedRouteIds.size === 0) return '';
   const labels = [...selectedRouteIds].map(routeLabel).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
-  return ` · lignes ${labels.join(', ')}`;
+  return t('filterSummary', labels.join(', '));
 }
 
 function highlightSummary() {
   if (highlightedRouteIds.size === 0) return '';
   const labels = [...highlightedRouteIds].map(routeLabel).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
-  return ` · surligné : ${labels.join(', ')}`;
+  return t('highlightSummary', labels.join(', '));
 }
 
 function renderStatus() {
@@ -196,12 +279,12 @@ function renderStatus() {
   let kind = 'ok';
 
   if (routesError) {
-    parts.push(`Erreur lignes : ${routesError}`);
+    parts.push(t('routesError', routesError));
     kind = 'error';
   }
 
   if (stopsError) {
-    parts.push(`Erreur arrêts : ${stopsError}`);
+    parts.push(t('stopsError', stopsError));
     kind = 'error';
   }
 
@@ -237,17 +320,109 @@ function appendLine(parent, text) {
   parent.appendChild(line);
 }
 
+function createFavoriteButton(kind, id, label) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn-fav';
+  const isFav = TbmFavorites.isFavorite(favoritesData, kind, id);
+  btn.textContent = isFav ? '★' : '☆';
+  btn.setAttribute(
+    'aria-label',
+    `${isFav ? t('favoriteRemove') : t('favoriteAdd')} ${label}`,
+  );
+  btn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+  btn.addEventListener('click', (event) => {
+    L.DomEvent.stopPropagation(event);
+    const nowFav = TbmFavorites.toggle(favoritesData, kind, id);
+    btn.textContent = nowFav ? '★' : '☆';
+    btn.setAttribute('aria-pressed', nowFav ? 'true' : 'false');
+    btn.setAttribute(
+      'aria-label',
+      `${nowFav ? t('favoriteRemove') : t('favoriteAdd')} ${label}`,
+    );
+    renderFavorites();
+    if (kind === 'routes') renderRouteList();
+  });
+  return btn;
+}
+
+function renderFavorites() {
+  if (!favoritesPanelEl) return;
+  favoritesPanelEl.replaceChildren();
+
+  const hasAny = favoritesData.stops.length > 0 || favoritesData.routes.length > 0;
+  if (!hasAny) {
+    const empty = document.createElement('p');
+    empty.className = 'favorites-empty';
+    empty.textContent = t('favoritesEmpty');
+    favoritesPanelEl.appendChild(empty);
+    return;
+  }
+
+  if (favoritesData.routes.length) {
+    const h = document.createElement('h3');
+    h.className = 'favorites-subtitle';
+    h.textContent = t('favoritesRoutes');
+    favoritesPanelEl.appendChild(h);
+    const list = document.createElement('div');
+    list.className = 'favorites-list';
+    for (const routeId of favoritesData.routes) {
+      const route = routesById.get(routeId);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'favorites-jump';
+      btn.textContent = route ? routeLabel(routeId) : routeId;
+      btn.addEventListener('click', () => {
+        selectedRouteIds.clear();
+        selectedRouteIds.add(routeId);
+        setHighlight([routeId]);
+        renderRouteList();
+        scheduleUrlSync();
+      });
+      list.appendChild(btn);
+    }
+    favoritesPanelEl.appendChild(list);
+  }
+
+  if (favoritesData.stops.length) {
+    const h = document.createElement('h3');
+    h.className = 'favorites-subtitle';
+    h.textContent = t('favoritesStops');
+    favoritesPanelEl.appendChild(h);
+    const list = document.createElement('div');
+    list.className = 'favorites-list';
+    for (const stopId of favoritesData.stops) {
+      const stop = stopsById.get(stopId);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'favorites-jump';
+      btn.textContent = stop?.name || stopId;
+      btn.addEventListener('click', () => {
+        if (!stop) return;
+        map.setView([stop.latitude, stop.longitude], Math.max(map.getZoom(), CONFIG.minStopZoom));
+        urlStopId = stopId;
+        pendingPopupStopId = stopId;
+        setHighlight(stop.routeIds || []);
+        renderStops();
+        scheduleUrlSync();
+      });
+      list.appendChild(btn);
+    }
+    favoritesPanelEl.appendChild(list);
+  }
+}
+
 function vehiclePopup(v) {
   const el = document.createElement('div');
   const title = document.createElement('strong');
   const route = routesById.get(v.routeId);
   title.textContent = route?.longName
-    ? `Ligne ${routeLabel(v.routeId)} — ${route.longName}`
-    : `Ligne ${routeLabel(v.routeId)}`;
+    ? t('lineLabel', routeLabel(v.routeId), route.longName)
+    : t('lineLabel', routeLabel(v.routeId), '');
   el.appendChild(title);
-  appendLine(el, `Véhicule : ${v.vehicleId ?? ''}`);
+  appendLine(el, `${t('vehicleId')} ${v.vehicleId ?? ''}`);
   if (v.stopId) appendLine(el, `Arrêt : ${v.stopId}`);
-  if (v.stopStatus) appendLine(el, `Statut : ${t('stopStatus', v.stopStatus, v.stopStatus)}`);
+  if (v.stopStatus) appendLine(el, `Statut : ${tField('stopStatus', v.stopStatus, v.stopStatus)}`);
   return el;
 }
 
@@ -284,17 +459,21 @@ function vehicleIcon(vehicle, dimmed) {
 
 function stopPopupShell(stop) {
   const el = document.createElement('div');
+  const head = document.createElement('div');
+  head.className = 'popup-head';
   const title = document.createElement('strong');
   title.textContent = stop.name || stop.id || '';
-  el.appendChild(title);
-  appendLine(el, `ID : ${stop.id ?? ''}`);
-  if (stop.code) appendLine(el, `Code : ${stop.code}`);
+  head.appendChild(title);
+  head.appendChild(createFavoriteButton('stops', stop.id, stop.name || stop.id));
+  el.appendChild(head);
+  appendLine(el, `${t('stopIdLabel')} ${stop.id ?? ''}`);
+  if (stop.code) appendLine(el, `${t('stopCode')} ${stop.code}`);
   const lines = (stop.routeIds || []).map(routeLabel).join(', ');
-  if (lines) appendLine(el, `Lignes : ${lines}`);
+  if (lines) appendLine(el, `${t('stopLines')} ${lines}`);
 
   const deps = document.createElement('div');
   deps.className = 'stop-departures loading';
-  deps.textContent = 'Prochains passages…';
+  deps.textContent = t('departuresLoading');
   el.appendChild(deps);
   return { el, deps };
 }
@@ -310,13 +489,13 @@ function renderDepartures(container, data, errorMessage) {
 
   const departures = (data?.departures || []).filter((dep) => !dep.cancelled);
   if (!departures.length) {
-    container.textContent = 'Aucun passage prévu dans les prochaines heures';
+    container.textContent = t('departuresNone');
     return;
   }
 
   const heading = document.createElement('div');
   heading.className = 'departures-title';
-  heading.textContent = 'Prochains passages';
+  heading.textContent = t('departuresTitle');
   container.appendChild(heading);
 
   for (const dep of departures.slice(0, 8)) {
@@ -324,16 +503,16 @@ function renderDepartures(container, data, errorMessage) {
     line.className = 'departure-row';
     const label = routeLabel(dep.routeId);
     const time = formatDepartureTime(dep.departureTime || dep.arrivalTime);
-    const realtime = dep.realtime ? '' : ' (horaire)';
+    const realtime = dep.realtime ? '' : t('departureScheduled');
     const headsign = dep.headsign ? ` → ${dep.headsign}` : '';
-    line.textContent = `Ligne ${label}${headsign} : ${time}${realtime}`;
+    line.textContent = t('departureRow', label, headsign, time, realtime);
     container.appendChild(line);
   }
 }
 
 async function loadStopDepartures(stopId, container) {
   container.classList.add('loading');
-  container.textContent = 'Prochains passages…';
+  container.textContent = t('departuresLoading');
   try {
     const url = apiUrl(
       `/realtime/stop/${CONFIG.feedKey}/${encodeURIComponent(stopId)}?lookAheadSec=${CONFIG.departureLookAheadSec}`,
@@ -341,7 +520,7 @@ async function loadStopDepartures(stopId, container) {
     const data = await fetchJson(url, { signal: AbortSignal.timeout(DEPARTURE_FETCH_TIMEOUT_MS) });
     renderDepartures(container, data, null);
   } catch (error) {
-    renderDepartures(container, null, `Horaires indisponibles (${formatFetchError(error)})`);
+    renderDepartures(container, null, t('departuresUnavailable', formatFetchError(error)));
   }
 }
 
@@ -458,6 +637,8 @@ function setHighlight(routeIds) {
   renderStops();
   renderVehicles(lastVehiclePositions);
   renderStatus();
+  TbmAlerts.onHighlightChange();
+  scheduleUrlSync();
 }
 
 function clearHighlight() {
@@ -470,8 +651,8 @@ function onMarkerActivate(routeIds, event, stopId = null, vehicleId = null) {
   pendingPopupStopId = stopId;
   pendingPopupVehicleId = vehicleId;
   setHighlight(routeIds);
-  pendingPopupStopId = null;
-  pendingPopupVehicleId = null;
+  pendingPopupStopId = stopId;
+  pendingPopupVehicleId = vehicleId;
 }
 
 async function loadRoutes(options = {}) {
@@ -481,6 +662,7 @@ async function loadRoutes(options = {}) {
     routesById.set(route.id, route);
   }
   renderRouteList();
+  renderFavorites();
 }
 
 async function loadStops(options = {}) {
@@ -491,6 +673,7 @@ async function loadStops(options = {}) {
     stopsById.set(stop.id, stop);
   }
   renderStops();
+  renderFavorites();
   if (highlightedRouteIds.size > 0) renderRoutePolylines();
 }
 
@@ -501,13 +684,15 @@ function renderStops() {
   if (!stopsToggle.checked) {
     if (stopsLayer && map.hasLayer(stopsLayer)) map.removeLayer(stopsLayer);
     renderStatus();
+    scheduleUrlSync();
     return;
   }
 
   if (map.getZoom() < CONFIG.minStopZoom) {
-    stopsZoomHint = `Arrêts masqués (zoomez au niveau ${CONFIG.minStopZoom}+)`;
+    stopsZoomHint = t('stopsZoomStatus', CONFIG.minStopZoom);
     if (map.hasLayer(stopsLayer)) map.removeLayer(stopsLayer);
     renderStatus();
+    scheduleUrlSync();
     return;
   }
 
@@ -531,11 +716,25 @@ function renderStops() {
       .bindPopup(popupParts.el)
       .addTo(stopsLayer);
 
-    marker.on('click', (event) => onMarkerActivate(routeIds, event, stop.id));
+    marker.on('click', (event) => {
+      urlStopId = stop.id;
+      onMarkerActivate(routeIds, event, stop.id);
+    });
     marker.on('popupopen', () => {
-      if (programmaticPopupStopId !== stop.id) return;
+      urlStopId = stop.id;
+      scheduleUrlSync();
+      if (programmaticPopupStopId !== stop.id) {
+        loadStopDepartures(stop.id, popupParts.deps);
+        return;
+      }
       programmaticPopupStopId = null;
       loadStopDepartures(stop.id, popupParts.deps);
+    });
+    marker.on('popupclose', () => {
+      if (urlStopId === stop.id) {
+        urlStopId = null;
+        scheduleUrlSync();
+      }
     });
     if (pendingPopupStopId === stop.id) popupMarker = marker;
     rendered += 1;
@@ -553,6 +752,7 @@ function renderStops() {
   }
 
   renderStatus();
+  scheduleUrlSync();
 }
 
 function renderVehicles(positions) {
@@ -562,8 +762,9 @@ function renderVehicles(positions) {
   if (!vehiclesToggle.checked) {
     if (map.hasLayer(vehicleLayer)) map.removeLayer(vehicleLayer);
     const timeLabel = lastVehicleFetchAt ? formatTime(lastVehicleFetchAt) : '—';
-    vehiclesStatus = { kind: 'ok', message: `Véhicules masqués — ${timeLabel}` };
+    vehiclesStatus = { kind: 'ok', message: t('vehiclesHidden', timeLabel) };
     renderStatus();
+    scheduleUrlSync();
     return;
   }
 
@@ -597,8 +798,9 @@ function renderVehicles(positions) {
   if (popupMarker) popupMarker.openPopup();
 
   const timeLabel = lastVehicleFetchAt ? formatTime(lastVehicleFetchAt) : '—';
-  vehiclesStatus = { kind: 'ok', message: `${rendered} véhicules — ${timeLabel}` };
+  vehiclesStatus = { kind: 'ok', message: t('vehicleCount', rendered, timeLabel) };
   renderStatus();
+  scheduleUrlSync();
 }
 
 function renderRouteList() {
@@ -631,14 +833,17 @@ function renderRouteList() {
     name.className = 'route-name';
     name.textContent = route.longName ? `${route.shortName} — ${route.longName}` : route.shortName || route.id;
 
+    const fav = createFavoriteButton('routes', route.id, route.shortName || route.id);
+
     checkbox.addEventListener('change', () => {
       if (checkbox.checked) selectedRouteIds.add(route.id);
       else selectedRouteIds.delete(route.id);
       renderStops();
       renderVehicles(lastVehiclePositions);
+      scheduleUrlSync();
     });
 
-    item.append(checkbox, swatch, name);
+    item.append(checkbox, swatch, name, fav);
     routeListEl.appendChild(item);
   }
 }
@@ -686,7 +891,7 @@ async function refreshVehicles() {
 
   refreshInFlight = true;
   const generation = ++refreshGeneration;
-  vehiclesStatus = { kind: 'loading', message: 'Actualisation des véhicules…' };
+  vehiclesStatus = { kind: 'loading', message: t('refreshingVehicles') };
   renderStatus();
 
   try {
@@ -701,7 +906,7 @@ async function refreshVehicles() {
     renderVehicles(lastVehiclePositions);
   } catch (error) {
     if (generation === refreshGeneration) {
-      vehiclesStatus = { kind: 'error', message: `Erreur véhicules : ${formatFetchError(error)}` };
+      vehiclesStatus = { kind: 'error', message: t('vehiclesError', formatFetchError(error)) };
     }
   } finally {
     refreshInFlight = false;
@@ -731,6 +936,7 @@ routeResetEl.addEventListener('click', () => {
   renderRouteList();
   renderStops();
   renderVehicles(lastVehiclePositions);
+  scheduleUrlSync();
 });
 
 highlightClearEl.addEventListener('click', clearHighlight);
@@ -739,7 +945,27 @@ stopsToggle.addEventListener('change', renderStops);
 vehiclesToggle.addEventListener('change', () => renderVehicles(lastVehiclePositions));
 
 map.on('zoomend', renderStops);
+map.on('moveend', scheduleUrlSync);
 map.on('click', clearHighlight);
+map.on('baselayerchange', (event) => {
+  basemapId = event.layer === satelliteLayer ? 'sat' : 'osm';
+  scheduleUrlSync();
+});
+
+shareLinkEl?.addEventListener('click', async () => {
+  try {
+    await TbmUrlState.copyShareLink(collectUrlState());
+    const prev = shareLinkEl.textContent;
+    shareLinkEl.textContent = '✓';
+    shareLinkEl.setAttribute('aria-label', t('shareLinkDone'));
+    setTimeout(() => {
+      shareLinkEl.textContent = prev;
+      shareLinkEl.setAttribute('aria-label', t('shareLinkAria'));
+    }, 1500);
+  } catch {
+    /* clipboard blocked */
+  }
+});
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -752,7 +978,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function init() {
-  vehiclesStatus = { kind: 'loading', message: 'Chargement des données…' };
+  TbmTheme.start();
+
+  vehiclesStatus = { kind: 'loading', message: t('loadingData') };
   renderStatus();
   startVehicleRefresh();
 
@@ -764,6 +992,22 @@ async function init() {
 
   routesError = routesResult.status === 'fulfilled' ? null : formatFetchError(routesResult.reason);
   stopsError = stopsResult.status === 'fulfilled' ? null : formatFetchError(stopsResult.reason);
+
+  const initialUrlState = TbmUrlState.parse();
+  const hasHash = location.hash.length > 1;
+  if (hasHash) {
+    applyUrlState(initialUrlState);
+  } else {
+    renderFavorites();
+  }
+
+  TbmAlerts.start({
+    buildFeedUrl: alertsFeedUrl,
+    routeLabel,
+    getHighlightedRouteIds: () => highlightedRouteIds,
+    getRoutesById: () => routesById,
+  });
+
   renderStatus();
 }
 

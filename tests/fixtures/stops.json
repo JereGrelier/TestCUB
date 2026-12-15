@@ -1,0 +1,10 @@
+[
+  {
+    "id": "stop-test-1",
+    "name": "Arrêt Test",
+    "code": "TST1",
+    "latitude": 44.84,
+    "longitude": -0.58,
+    "routeIds": ["line-7"]
+  }
+]

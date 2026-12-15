@@ -18,7 +18,8 @@ Hébergement compatible GitHub Pages (HTML/CSS/JS, sans build).
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution et PR |
 | [SECURITY.md](SECURITY.md) | Signalement de vulnérabilités |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Code de conduite |
-| [security.txt](security.txt) | Contact sécurité (RFC 9116, racine site statique) |
+| [.well-known/security.txt](.well-known/security.txt) | Contact sécurité (RFC 9116) |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Évolutions prévues (moyen / long terme) |
 
 ## Déploiement web
 
@@ -37,7 +38,7 @@ Le site utilise des **chemins relatifs** (`css/`, `js/`, `icons/`) — compatibl
 | Ressource | Stratégie |
 |-----------|-----------|
 | `index.html` | Court (navigateur + `max-age=300` via `_headers` sur Netlify/Cloudflare) |
-| `css/`, `js/`, `vendor/`, `icons/` | `?v=4` dans `index.html` — incrémenter à chaque déploiement ; `immutable` via `_headers` |
+| `css/`, `js/`, `vendor/`, `icons/` | `?v=5` dans `index.html` — incrémenter à chaque déploiement ; `immutable` via `_headers` |
 
 ### Sécurité
 
@@ -79,6 +80,7 @@ Puis remplacez dans `index.html` la ligne `config.example.js` par `config.js`. L
 | Prochains passages | [Mecatran realtime/stop](https://bdx.mecatran.com/utw/ws/realtime/stop/bordeaux/{stopId}) (GTFS stop id = MonitoringRef) | Temps réel / horaire théorique |
 | Tracés de lignes | [Mecatran GTFS routes + patterns](https://bdx.mecatran.com/utw/ws/gtfs/routes/bordeaux?includePatterns=true) (polylignes via séquences d’arrêts) | Statique |
 | Arrêts | [Mecatran GTFS stops](https://bdx.mecatran.com/utw/ws/gtfs/stops/bordeaux) | Statique (offre GTFS) |
+| Alertes trafic | [Mecatran GTFS-RT alerts](https://bdx.mecatran.com/utw/ws/gtfsfeed/alerts/bordeaux?apiKey=opendata-bordeaux-metropole-flux-gtfs-rt) | ~60 s |
 | Fond de carte plan | [OpenStreetMap](https://www.openstreetmap.org/) | — |
 | Fond satellite (option) | [EOxCloudless Sentinel-2 2020](https://cloudless.eox.at) ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), usage non commercial) | 2020 |
 
@@ -102,11 +104,28 @@ Les arrêts peuvent aussi être obtenus via l’ODS `sv_arret_p` ; cette carte u
 - **Véhicules** : pastilles colorées par ligne (bus / tram), badge numéro de ligne ; statuts traduits en français (`js/i18n.js`).
 - **Fonds de carte** : OSM par défaut ; satellite EOxCloudless 2020 (EOX, CC BY-NC-SA 4.0, non commercial) en option via le sélecteur en bas à droite.
 - **Contrôles Leaflet** : zoom et basemap en bas à droite (hors du panneau latéral).
+- **Lien partageable** : état de la carte dans le hash URL (`f`, `hl`, `s`, `c`, `z`, `b`, `v`, `st`) + bouton « copier le lien ».
+- **Favoris** : étoile sur lignes et arrêts, panneau de raccourcis (`localStorage`, clé versionnée).
+- **Alertes trafic** : flux GTFS-RT `/gtfsfeed/alerts/bordeaux` (~60 s), bandeau accessible ; lignes concernées quand présentes dans le flux.
+- **Thème sombre** : `prefers-color-scheme` + bascule manuelle persistée ; filtre CSS léger sur la carte en mode sombre (sans changer la licence des tuiles).
+
+## Qualité (développeurs)
+
+Le site **ne nécessite pas npm** pour tourner. Pour la CI locale :
+
+```bash
+npm ci
+npm run lint
+npm test
+```
+
+GitHub Actions (PR et `main`) : ESLint, tests Playwright (API mockées), [OSV-Scanner](https://google.github.io/osv-scanner/) sur `package-lock.json`.
 
 ## Limites
 
 - Rafraîchissement véhicules : ~12 s (configurable via `vehicleRefreshMs`).
-- Pas de TripUpdates ni d’alertes service pour l’instant (extensions possibles via le même flux GTFS-RT).
+- Pas de TripUpdates (retards détaillés) pour l’instant — voir [docs/ROADMAP.md](docs/ROADMAP.md).
+- Alertes : texte issu du flux GTFS-RT ; champs optionnels (`url`, `cause`) souvent absents ; `route_id` dans le flux peut être le numéro court de ligne plutôt que l’identifiant GTFS interne.
 - Les positions dépendent de la qualité du GPS embarqué et du délai du diffuseur.
 - Tracés de ligne : polylignes dérivées des patterns GTFS (séquences d’arrêts) ; l’API KML/shapes Mecatran n’est pas exposée sur ce flux — le tracé suit les arrêts, pas la géométrie fine GTFS shapes.
 - Satellite EOX : imagerie Copernicus 2020, zoom ~14 max ; licence CC BY-NC-SA 4.0 (usage non commercial via WMTS gratuit) — voir [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

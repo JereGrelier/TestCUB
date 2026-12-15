@@ -1,0 +1,11 @@
+{
+  "vehiclePositions": [
+    {
+      "vehicleId": "bus-1",
+      "routeId": "line-7",
+      "latitude": 44.841,
+      "longitude": -0.581,
+      "bearing": 90
+    }
+  ]
+}

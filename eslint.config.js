@@ -1,0 +1,45 @@
+import js from '@eslint/js';
+import globals from 'globals';
+
+export default [
+  {
+    ignores: ['vendor/**', 'node_modules/**'],
+  },
+  js.configs.recommended,
+  {
+    files: ['playwright.config.js', 'tests/**/*.js', 'eslint.config.js'],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
+  {
+    files: ['js/i18n.js'],
+    rules: { 'no-redeclare': 'off' },
+  },
+  {
+    files: ['js/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: {
+        ...globals.browser,
+        L: 'readonly',
+        t: 'readonly',
+        tField: 'readonly',
+        applyI18nDom: 'readonly',
+        TBM_STRINGS: 'readonly',
+        TBM_I18N: 'readonly',
+        TbmStorage: 'readonly',
+        TbmUrlState: 'readonly',
+        TbmFavorites: 'readonly',
+        GtfsRtDecode: 'readonly',
+        TbmAlerts: 'readonly',
+        TbmTheme: 'readonly',
+        TBM_CONFIG: 'writable',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
+  },
+];

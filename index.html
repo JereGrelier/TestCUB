@@ -19,56 +19,114 @@
     <link rel="preconnect" href="https://bdx.mecatran.com" crossorigin />
     <link rel="preconnect" href="https://a.tile.openstreetmap.org" crossorigin />
     <link rel="preconnect" href="https://tiles.maps.eox.at" crossorigin />
-    <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=4" />
-    <link rel="stylesheet" href="css/style.css?v=4" />
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=5" />
+    <link rel="stylesheet" href="css/style.css?v=5" />
   </head>
   <body>
-    <div id="map" role="application" aria-label="Carte interactive des transports TBM"></div>
-    <aside id="toolbar" role="region" aria-label="Contrôles de la carte">
+    <div id="alerts-banner" class="alerts-banner" role="region" aria-labelledby="alerts-title" hidden>
+      <div class="alerts-banner-inner">
+        <div class="alerts-banner-head">
+          <h2 id="alerts-title" class="alerts-title" data-i18n="alertsTitle">Infos trafic</h2>
+          <button
+            type="button"
+            id="alerts-dismiss"
+            class="btn-text alerts-dismiss"
+            data-i18n-attr="aria-label"
+            data-i18n="alertsDismissAria"
+            aria-label="Masquer le bandeau d’informations trafic"
+          >
+            <span data-i18n="alertsDismiss">Masquer le bandeau</span>
+          </button>
+        </div>
+        <ul id="alerts-list" class="alerts-list"></ul>
+      </div>
+    </div>
+    <div id="alerts-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+    <div id="map" role="application" data-i18n="mapAria" data-i18n-attr="aria-label" aria-label="Carte interactive des transports TBM"></div>
+    <aside id="toolbar" role="region" data-i18n="toolbarAria" data-i18n-attr="aria-label" aria-label="Contrôles de la carte">
       <header class="panel panel-header">
-        <p class="eyebrow">Bordeaux Métropole</p>
-        <h1>TBM Live</h1>
-        <p class="subtitle">Véhicules en direct &amp; arrêts du réseau</p>
+        <div class="panel-header-row">
+          <div>
+            <p class="eyebrow" data-i18n="eyebrow">Bordeaux Métropole</p>
+            <h1 data-i18n="appTitle">TBM Live</h1>
+            <p class="subtitle" data-i18n="appSubtitle">Véhicules en direct et arrêts du réseau</p>
+          </div>
+          <div class="panel-header-actions">
+            <button
+              type="button"
+              id="share-link"
+              class="btn-icon"
+              data-i18n="shareLink"
+              data-i18n-attr="aria-label"
+              aria-label="Copier le lien vers cet affichage de la carte"
+            >
+              ⧉
+            </button>
+            <button type="button" id="theme-toggle" class="btn-icon" aria-pressed="false" aria-label="Changer le thème d’affichage">
+              ◐
+            </button>
+          </div>
+        </div>
       </header>
+
+      <section class="panel" aria-labelledby="favorites-title">
+        <h2 id="favorites-title" class="panel-mini-title" data-i18n="favoritesTitle">Favoris</h2>
+        <div id="favorites-panel" class="favorites-panel" role="navigation" data-i18n="favoritesAria" data-i18n-attr="aria-label" aria-label="Arrêts et lignes favorites"></div>
+      </section>
 
       <section class="panel" aria-labelledby="route-filter-title">
         <div class="panel-title-row">
-          <h2 id="route-filter-title">Lignes</h2>
+          <h2 id="route-filter-title" data-i18n="linesTitle">Lignes</h2>
           <div class="panel-actions">
-            <button type="button" id="highlight-clear" class="btn-text" hidden>Effacer surbrillance</button>
-            <button type="button" id="route-reset" class="btn-text">Toutes les lignes</button>
+            <button type="button" id="highlight-clear" class="btn-text" hidden data-i18n="highlightClear">
+              Effacer surbrillance
+            </button>
+            <button type="button" id="route-reset" class="btn-text" data-i18n="routeReset">Toutes les lignes</button>
           </div>
         </div>
         <input
           type="search"
           id="route-search"
           class="route-search"
+          data-i18n-placeholder="routeSearchPlaceholder"
           placeholder="Rechercher une ligne…"
+          data-i18n="routeSearchAria"
+          data-i18n-attr="aria-label"
           aria-label="Rechercher une ligne"
           autocomplete="off"
         />
-        <div id="route-list" class="route-list" role="group" aria-label="Sélection des lignes"></div>
+        <div id="route-list" class="route-list" role="group" data-i18n="routeListAria" data-i18n-attr="aria-label" aria-label="Sélection des lignes"></div>
       </section>
 
-      <section class="panel panel-controls" aria-label="Couches de la carte">
+      <section class="panel panel-controls" data-i18n="layersAria" data-i18n-attr="aria-label" aria-label="Couches de la carte">
         <label for="vehicles-toggle" class="toggle-row">
           <input type="checkbox" id="vehicles-toggle" checked aria-describedby="status" />
-          <span>Afficher les véhicules</span>
+          <span data-i18n="vehiclesToggle">Afficher les véhicules</span>
         </label>
         <label for="stops-toggle" class="toggle-row">
           <input type="checkbox" id="stops-toggle" checked aria-describedby="status" />
-          <span>Afficher les arrêts <small>(zoom 14+)</small></span>
+          <span>
+            <span data-i18n="stopsToggle">Afficher les arrêts</span>
+            <small data-i18n="stopsZoomHint">(zoom 14+)</small>
+          </span>
         </label>
       </section>
 
       <footer class="panel panel-status">
-        <div id="status" class="loading" role="status" aria-live="polite">Chargement…</div>
+        <div id="status" class="loading" role="status" aria-live="polite" data-i18n="statusLoading">Chargement…</div>
       </footer>
     </aside>
 
-    <script src="vendor/leaflet/leaflet.js?v=4" defer></script>
-    <script src="js/i18n.js?v=4" defer></script>
-    <script src="js/config.example.js?v=4" defer></script>
-    <script src="js/app.js?v=4" defer></script>
+    <script src="vendor/leaflet/leaflet.js?v=5" defer></script>
+    <script src="js/i18n.js?v=5" defer></script>
+    <script src="js/storage.js?v=5" defer></script>
+    <script src="js/url-state.js?v=5" defer></script>
+    <script src="js/favorites.js?v=5" defer></script>
+    <script src="js/gtfs-rt-decode.js?v=5" defer></script>
+    <script src="js/alerts.js?v=5" defer></script>
+    <script src="js/theme.js?v=5" defer></script>
+    <script src="js/config.example.js?v=5" defer></script>
+    <script src="js/app.js?v=5" defer></script>
   </body>
 </html>
