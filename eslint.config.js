@@ -3,11 +3,17 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['vendor/**', 'node_modules/**'],
+    ignores: ['vendor/**', 'node_modules/**', 'data/**'],
   },
   js.configs.recommended,
   {
-    files: ['playwright.config.js', 'tests/**/*.js', 'eslint.config.js'],
+    files: [
+      'playwright.config.js',
+      'tests/**/*.js',
+      'tests/**/*.mjs',
+      'scripts/**/*.mjs',
+      'eslint.config.js',
+    ],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
     },
@@ -35,6 +41,7 @@ export default [
         GtfsRtDecode: 'readonly',
         TbmAlerts: 'readonly',
         TbmTheme: 'readonly',
+        TbmRouteShapes: 'readonly',
         TBM_CONFIG: 'writable',
       },
     },

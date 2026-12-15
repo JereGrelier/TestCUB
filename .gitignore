@@ -1,4 +1,5 @@
 .history
+.cache/
 js/config.js
 node_modules/
 test-results/

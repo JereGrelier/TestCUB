@@ -78,7 +78,7 @@ Puis remplacez dans `index.html` la ligne `config.example.js` par `config.js`. L
 |--------|--------|-----------|
 | Positions véhicules | [Mecatran GTFS-RT VehiclePositions](https://bdx.mecatran.com/utw/ws/realtime/vehicles/bordeaux?apiKey=opendata-bordeaux-metropole-flux-gtfs-rt) | Quasi temps réel (~quelques secondes) |
 | Prochains passages | [Mecatran realtime/stop](https://bdx.mecatran.com/utw/ws/realtime/stop/bordeaux/{stopId}) (GTFS stop id = MonitoringRef) | Temps réel / horaire théorique |
-| Tracés de lignes | [Mecatran GTFS routes + patterns](https://bdx.mecatran.com/utw/ws/gtfs/routes/bordeaux?includePatterns=true) (polylignes via séquences d’arrêts) | Statique |
+| Tracés de lignes (surlignage) | Fichiers GeoJSON `data/shapes/` (géométrie GTFS `shapes.txt` simplifiée) ; repli sur [patterns Mecatran](https://bdx.mecatran.com/utw/ws/gtfs/routes/bordeaux?includePatterns=true) si absent | Statique (MAJ hebdo) |
 | Arrêts | [Mecatran GTFS stops](https://bdx.mecatran.com/utw/ws/gtfs/stops/bordeaux) | Statique (offre GTFS) |
 | Alertes trafic | [Mecatran GTFS-RT alerts](https://bdx.mecatran.com/utw/ws/gtfsfeed/alerts/bordeaux?apiKey=opendata-bordeaux-metropole-flux-gtfs-rt) | ~60 s |
 | Fond de carte plan | [OpenStreetMap](https://www.openstreetmap.org/) | — |
@@ -99,7 +99,7 @@ Les arrêts peuvent aussi être obtenus via l’ODS `sv_arret_p` ; cette carte u
 - **Arrêts** : masqués en dessous du zoom 14 (configurable via `minStopZoom`) pour éviter la surcharge visuelle.
 - **Couches** : véhicules et arrêts activables indépendamment ; le filtre par ligne s’applique en plus.
 - **Filtre par ligne** : liste searchable multi-sélection ; filtre véhicules et arrêts associés.
-- **Surlignage** : clic sur un arrêt ou véhicule surligne la/les ligne(s) associée(s), trace une polyligne (patterns GTFS) et atténue le reste ; effacer via le fond de carte ou le bouton dédié.
+- **Surlignage** : clic sur un arrêt ou véhicule surligne la/les ligne(s) associée(s), trace la géométrie GTFS simplifiée (`data/shapes/`) ou, à défaut, une polyligne arrêt-à-arrêt ; effacer via le fond de carte ou le bouton dédié.
 - **Prochains passages** : chargés à l’ouverture du popup d’arrêt (API Mecatran `realtime/stop`).
 - **Véhicules** : pastilles colorées par ligne (bus / tram), badge numéro de ligne ; statuts traduits en français (`js/i18n.js`).
 - **Fonds de carte** : OSM par défaut ; satellite EOxCloudless 2020 (EOX, CC BY-NC-SA 4.0, non commercial) en option via le sélecteur en bas à droite.
@@ -119,7 +119,22 @@ npm run lint
 npm test
 ```
 
-GitHub Actions (PR et `main`) : ESLint, tests Playwright (API mockées), [OSV-Scanner](https://google.github.io/osv-scanner/) sur `package-lock.json`.
+GitHub Actions (PR et `main`) : ESLint, tests unitaires + Playwright (API mockées), [OSV-Scanner](https://google.github.io/osv-scanner/) sur `package-lock.json`.
+
+### Pipeline tracés GTFS (`data/shapes/`)
+
+Les géométries de ligne servies au **surlignage** sont pré-calculées à partir du zip GTFS statique Mecatran (`/gtfsfeed/static/bordeaux`, même clé API publique que le site). Script de build (dev uniquement) :
+
+```bash
+npm run build:shapes
+```
+
+- Lit `routes.txt`, `trips.txt` et `shapes.txt` (sans `stop_times.txt`).
+- Conserve la forme dominante par `route_id` et sens (`direction_id`) ; variantes significatives si ≥ 25 % des voyages.
+- Simplification Douglas–Peucker (~8 m par défaut), coordonnées arrondies à 5 décimales.
+- Écrit `data/shapes/index.json`, `meta.json` et un GeoJSON par ligne.
+
+Workflow hebdomadaire [`.github/workflows/update-shapes.yml`](.github/workflows/update-shapes.yml) : régénère et commit sur `main` si les fichiers changent.
 
 ## Limites
 
@@ -127,7 +142,7 @@ GitHub Actions (PR et `main`) : ESLint, tests Playwright (API mockées), [OSV-Sc
 - Pas de TripUpdates (retards détaillés) pour l’instant — voir [docs/ROADMAP.md](docs/ROADMAP.md).
 - Alertes : texte issu du flux GTFS-RT ; champs optionnels (`url`, `cause`) souvent absents ; `route_id` dans le flux peut être le numéro court de ligne plutôt que l’identifiant GTFS interne.
 - Les positions dépendent de la qualité du GPS embarqué et du délai du diffuseur.
-- Tracés de ligne : polylignes dérivées des patterns GTFS (séquences d’arrêts) ; l’API KML/shapes Mecatran n’est pas exposée sur ce flux — le tracé suit les arrêts, pas la géométrie fine GTFS shapes.
+- Tracés de ligne : géométrie GTFS `shapes.txt` pour les lignes présentes dans `data/shapes/` (~128/202 au jeu actuel) ; les autres lignes et les erreurs de chargement repassent sur les patterns (séquences d’arrêts).
 - Satellite EOX : imagerie Copernicus 2020, zoom ~14 max ; licence CC BY-NC-SA 4.0 (usage non commercial via WMTS gratuit) — voir [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## Licence et attribution
