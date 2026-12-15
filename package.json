@@ -4,8 +4,10 @@
   "private": true,
   "description": "Dev tooling only — the static site runs without npm",
   "scripts": {
+    "build:shapes": "node scripts/build-shapes.mjs",
     "lint": "eslint .",
-    "test": "playwright test",
+    "test": "npm run test:unit && playwright test",
+    "test:unit": "node --test tests/*.test.mjs",
     "test:ui": "playwright test --ui"
   },
   "devDependencies": {

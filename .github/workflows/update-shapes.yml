@@ -1,0 +1,34 @@
+name: Update route shapes
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  shapes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build simplified shapes from GTFS static
+        run: node scripts/build-shapes.mjs
+
+      - name: Commit data if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/shapes
+          if git diff --staged --quiet; then
+            echo "No shape data changes."
+            exit 0
+          fi
+          git commit -m "chore(data): refresh GTFS route shapes"
+          git push

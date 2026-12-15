@@ -595,6 +595,31 @@ function patternLatLngs(pattern) {
   return latlngs;
 }
 
+function drawRoutePolylines(lineLatLngsList, color) {
+  for (const latlngs of lineLatLngsList) {
+    if (latlngs.length < 2) continue;
+    L.polyline(latlngs, {
+      color,
+      weight: 5,
+      opacity: 0.85,
+      lineCap: 'round',
+      lineJoin: 'round',
+      smoothFactor: 0,
+    }).addTo(routeLayer);
+  }
+}
+
+function patternFallbackLatLngs(routeId) {
+  const patterns = patternsByRouteId.get(routeId);
+  if (!patterns?.length) return [];
+  const lines = [];
+  for (const pattern of longestPatternsPerDirection(patterns)) {
+    const latlngs = patternLatLngs(pattern);
+    if (latlngs.length >= 2) lines.push(latlngs);
+  }
+  return lines;
+}
+
 async function renderRoutePolylines() {
   const generation = ++polylineRenderGeneration;
   if (highlightedRouteIds.size === 0) {
@@ -608,21 +633,14 @@ async function renderRoutePolylines() {
   routeLayer.clearLayers();
 
   for (const routeId of highlightedRouteIds) {
-    const patterns = patternsByRouteId.get(routeId);
-    if (!patterns?.length) continue;
-
     const color = routeColor(routeId);
-    for (const pattern of longestPatternsPerDirection(patterns)) {
-      const latlngs = patternLatLngs(pattern);
-      if (latlngs.length < 2) continue;
-      L.polyline(latlngs, {
-        color,
-        weight: 5,
-        opacity: 0.85,
-        lineCap: 'round',
-        lineJoin: 'round',
-      }).addTo(routeLayer);
+    const shapeLines = await TbmRouteShapes.loadRouteLatLngs(routeId);
+    if (generation !== polylineRenderGeneration) return;
+    if (shapeLines?.length) {
+      drawRoutePolylines(shapeLines, color);
+      continue;
     }
+    drawRoutePolylines(patternFallbackLatLngs(routeId), color);
   }
 }
 

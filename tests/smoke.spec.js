@@ -8,8 +8,26 @@ const alertsPb = readFileSync(path.join(__dirname, 'fixtures/alerts.pb'));
 const routesJson = readFileSync(path.join(__dirname, 'fixtures/routes.json'));
 const stopsJson = readFileSync(path.join(__dirname, 'fixtures/stops.json'));
 const vehiclesJson = readFileSync(path.join(__dirname, 'fixtures/vehicles.json'));
+const shapesIndexJson = readFileSync(path.join(__dirname, 'fixtures/shapes/index.json'));
+const shapeLine7Json = readFileSync(path.join(__dirname, 'fixtures/shapes/line-7.geojson'));
 
-async function mockApis(page) {
+async function mockShapeData(page) {
+  await page.route('**/data/shapes/index.json', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: shapesIndexJson }),
+  );
+  await page.route('**/data/shapes/line-7.geojson', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/geo+json', body: shapeLine7Json }),
+  );
+}
+
+async function mockApis(page, { shapes = true } = {}) {
+  if (shapes) {
+    await mockShapeData(page);
+  } else {
+    await page.route('**/data/shapes/**', (route) =>
+      route.fulfill({ status: 404, body: 'not found' }),
+    );
+  }
   await page.route('**/gtfs/routes/**', (route) => {
     if (route.request().url().includes('includePatterns')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -73,6 +91,85 @@ test('favoris persistés', async ({ page }) => {
     timeout: 15_000,
   });
   await expect(page.locator('#favorites-panel .favorites-jump')).toHaveCount(1);
+});
+
+async function countHighlightPolylineVertices(page) {
+  return page.evaluate(() => {
+    const pane = document.querySelector('.leaflet-overlay-pane');
+    if (!pane) return 0;
+    let max = 0;
+    for (const path of pane.querySelectorAll('path.leaflet-interactive')) {
+      const strokeWidth = Number.parseFloat(path.getAttribute('stroke-width') || '0');
+      if (strokeWidth < 4) continue;
+      const d = path.getAttribute('d') || '';
+      const moves = (d.match(/L/g) || []).length + (d.match(/M/g) || []).length;
+      if (moves > max) max = moves;
+    }
+    return max;
+  });
+}
+
+test('tracé GTFS shape au surlignage', async ({ page }) => {
+  const shapeLoaded = page.waitForResponse(
+    (res) => res.url().includes('line-7.geojson') && res.ok(),
+  );
+  await gotoApp(page, '#hl=line-7');
+  await shapeLoaded;
+  const vertices = await countHighlightPolylineVertices(page);
+  expect(vertices).toBeGreaterThanOrEqual(4);
+});
+
+test('repli polyligne arrêts sans shape', async ({ page }) => {
+  await mockApis(page, { shapes: false });
+  await page.route('**/gtfs/routes/**', (route) => {
+    const url = route.request().url();
+    if (url.includes('includePatterns')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            id: 'line-7',
+            patterns: [
+              {
+                directionId: 0,
+                stops: [{ stopId: 'stop-test-1' }, { stopId: 'stop-test-2' }],
+              },
+            ],
+          },
+        ]),
+      });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: routesJson });
+  });
+  await page.route('**/gtfs/stops/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        {
+          id: 'stop-test-1',
+          name: 'A',
+          latitude: 44.84,
+          longitude: -0.58,
+          routeIds: ['line-7'],
+        },
+        {
+          id: 'stop-test-2',
+          name: 'B',
+          latitude: 44.85,
+          longitude: -0.57,
+          routeIds: ['line-7'],
+        },
+      ]),
+    }),
+  );
+  await page.goto('/#hl=line-7');
+  await page.locator('#alerts-dismiss').click({ timeout: 5000 }).catch(() => {});
+  await expect(page.locator('.route-item')).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(500);
+  const vertices = await countHighlightPolylineVertices(page);
+  expect(vertices).toBeLessThanOrEqual(3);
 });
 
 test('bandeau alertes', async ({ page }) => {
