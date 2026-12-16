@@ -15,7 +15,11 @@ export default [
       'eslint.config.js',
     ],
     languageOptions: {
-      globals: { ...globals.node, ...globals.browser },
+      globals: {
+        ...globals.node,
+        ...globals.browser,
+        TbmTheme: 'readonly',
+      },
     },
   },
   {
@@ -29,7 +33,7 @@ export default [
       sourceType: 'script',
       globals: {
         ...globals.browser,
-        L: 'readonly',
+        maplibregl: 'readonly',
         t: 'readonly',
         tField: 'readonly',
         applyI18nDom: 'readonly',

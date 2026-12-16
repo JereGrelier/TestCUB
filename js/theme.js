@@ -36,9 +36,19 @@
     const toggle = document.getElementById('theme-toggle');
     if (toggle) {
       toggle.setAttribute('aria-pressed', resolved === 'dark' ? 'true' : 'false');
-      toggle.textContent = resolved === 'dark' ? t('themeLight') : t('themeDark');
-      toggle.setAttribute('aria-label', t('themeToggleAria'));
+      const label = resolved === 'dark' ? t('themeLight') : t('themeDark');
+      toggle.textContent = resolved === 'dark' ? '☀' : '☾';
+      toggle.setAttribute('aria-label', label);
+      toggle.setAttribute('title', label);
     }
+
+    global.dispatchEvent(
+      new CustomEvent('tbm-theme-change', { detail: { resolved, pref } }),
+    );
+  }
+
+  function getResolvedTheme() {
+    return resolvedTheme(loadPreference());
   }
 
   function cyclePreference() {
@@ -63,5 +73,5 @@
     });
   }
 
-  global.TbmTheme = { start, loadPreference, apply };
+  global.TbmTheme = { start, loadPreference, apply, getResolvedTheme };
 })(typeof window !== 'undefined' ? window : globalThis);

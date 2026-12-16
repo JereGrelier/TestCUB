@@ -47,12 +47,32 @@ let favoritesData = TbmFavorites.load();
 let basemapId = 'osm';
 let urlSyncPaused = false;
 
-/** @type {L.LayerGroup} */
-let vehicleLayer;
-/** @type {L.LayerGroup} */
-let stopsLayer;
-/** @type {L.LayerGroup} */
-let routeLayer;
+const EMPTY_GEOJSON = { type: 'FeatureCollection', features: [] };
+const VECTOR_STYLE_LIGHT_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const VECTOR_STYLE_DARK_URL = 'https://tiles.openfreemap.org/styles/dark';
+const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+const TBM_DATA_ATTRIBUTION =
+  'Données TBM — Bordeaux Métropole (Licence Ouverte)';
+const SATELLITE_STYLE = {
+  version: 8,
+  glyphs: GLYPHS_URL,
+  sources: {
+    eox: {
+      type: 'raster',
+      tiles: [
+        'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',
+      ],
+      tileSize: 256,
+      maxzoom: 14,
+      attribution:
+        'EOxCloudless <a href="https://cloudless.eox.at">cloudless.eox.at</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2020) — <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>',
+    },
+  },
+  layers: [{ id: 'eox-raster', type: 'raster', source: 'eox' }],
+};
+
+/** @type {boolean} */
+let mapOverlaysReady = false;
 /** @type {ReturnType<typeof setTimeout>|null} */
 let refreshTimer = null;
 let refreshInFlight = false;
@@ -89,40 +109,285 @@ let pendingPopupStopId = null;
 /** @type {string|null} */
 let pendingPopupVehicleId = null;
 /** @type {string|null} */
-let programmaticPopupStopId = null;
-/** @type {string|null} */
 let urlStopId = null;
 
-const map = L.map('map', { zoomControl: false }).setView(CONFIG.mapCenter, CONFIG.mapZoom);
+function planThemeForMap() {
+  const dataTheme = document.documentElement.dataset.theme;
+  if (dataTheme === 'dark' || dataTheme === 'light') return dataTheme;
+  return TbmTheme.getResolvedTheme();
+}
 
-const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution:
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Données TBM — Bordeaux Métropole (Licence Ouverte)',
+function planVectorStyleUrl() {
+  return planThemeForMap() === 'dark' ? VECTOR_STYLE_DARK_URL : VECTOR_STYLE_LIGHT_URL;
+}
+
+/** @param {'osm'|'sat'} id */
+function basemapStyleFor(id) {
+  return id === 'sat' ? SATELLITE_STYLE : planVectorStyleUrl();
+}
+
+function openFreeMapBackgroundIsDark() {
+  try {
+    const bg = map
+      .getStyle()
+      ?.layers?.find((layer) => layer.id === 'background')?.paint?.['background-color'];
+    const compact = typeof bg === 'string' ? bg.replace(/\s/g, '') : '';
+    return compact === 'rgb(12,12,12)' || compact === '#0c0c0c' || compact === '#0c0c0cff';
+  } catch {
+    return false;
+  }
+}
+
+function planStyleMatchesTheme() {
+  const wantDark = planThemeForMap() === 'dark';
+  return wantDark === openFreeMapBackgroundIsDark();
+}
+
+function syncPlanStyleToTheme() {
+  if (basemapId !== 'osm') return;
+  if (planStyleMatchesTheme() && mapOverlaysReady) return;
+  mapOverlaysReady = false;
+  map.setStyle(planVectorStyleUrl());
+}
+
+function reconcilePlanStyleWithTheme() {
+  if (basemapId !== 'osm' || !map.isStyleLoaded()) return;
+  if (!planStyleMatchesTheme()) syncPlanStyleToTheme();
+}
+
+class BasemapToggleControl {
+  onAdd() {
+    this._container = document.createElement('div');
+    this._container.className = 'maplibregl-ctrl maplibregl-ctrl-group tbm-basemap-ctrl';
+
+    this._planBtn = document.createElement('button');
+    this._planBtn.type = 'button';
+    this._planBtn.textContent = 'Plan';
+    this._planBtn.title = 'Plan';
+    this._planBtn.setAttribute('aria-label', 'Plan');
+
+    this._satBtn = document.createElement('button');
+    this._satBtn.type = 'button';
+    this._satBtn.textContent = 'Sat';
+    this._satBtn.title = 'Satellite';
+    this._satBtn.setAttribute('aria-label', 'Satellite');
+
+    for (const btn of [this._planBtn, this._satBtn]) {
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        applyBasemap(btn === this._satBtn ? 'sat' : 'osm');
+        scheduleUrlSync();
+      });
+    }
+
+    this._container.append(this._planBtn, this._satBtn);
+    this._syncButtons();
+    return this._container;
+  }
+
+  onRemove() {
+    this._container.remove();
+  }
+
+  _syncButtons() {
+    const sat = basemapId === 'sat';
+    this._planBtn.classList.toggle('is-active', !sat);
+    this._satBtn.classList.toggle('is-active', sat);
+    this._planBtn.setAttribute('aria-pressed', sat ? 'false' : 'true');
+    this._satBtn.setAttribute('aria-pressed', sat ? 'true' : 'false');
+  }
+}
+
+TbmTheme.start();
+
+maplibregl.setWorkerUrl('vendor/maplibre-gl/maplibre-gl-csp-worker.js?v=1');
+
+const initialCenter = [CONFIG.mapCenter[1], CONFIG.mapCenter[0]];
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: planVectorStyleUrl(),
+  center: initialCenter,
+  zoom: CONFIG.mapZoom,
+  attributionControl: false,
   maxZoom: 19,
 });
 
-const satelliteLayer = L.tileLayer(
-  'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',
-  {
-    attribution:
-      'EOxCloudless <a href="https://cloudless.eox.at">cloudless.eox.at</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2020) — <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>',
-    maxZoom: 14,
-  },
+const mapPopup = new maplibregl.Popup({
+  closeButton: true,
+  maxWidth: '300px',
+  className: 'tbm-map-popup',
+});
+
+map.addControl(
+  new maplibregl.AttributionControl({
+    compact: true,
+    customAttribution: TBM_DATA_ATTRIBUTION,
+  }),
+  'bottom-left',
 );
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+/** @type {BasemapToggleControl|null} */
+let basemapControl = null;
+basemapControl = new BasemapToggleControl();
+map.addControl(basemapControl, 'bottom-right');
 
-osmLayer.addTo(map);
-L.control.zoom({ position: 'bottomright' }).addTo(map);
-L.control
-  .layers(
-    { Plan: osmLayer, Satellite: satelliteLayer },
-    null,
-    { position: 'bottomright', collapsed: true },
-  )
-  .addTo(map);
+map.on('load', () => {
+  reconcilePlanStyleWithTheme();
+  ensureMapOverlays();
+});
+map.on('style.load', () => {
+  mapOverlaysReady = false;
+  reconcilePlanStyleWithTheme();
+  ensureMapOverlays();
+});
+map.on('moveend', scheduleUrlSync);
+map.on('zoomend', () => {
+  renderStops();
+  scheduleUrlSync();
+});
+map.on('click', (event) => {
+  const hits = map.queryRenderedFeatures(event.point, {
+    layers: ['tbm-vehicles-label', 'tbm-stops-circle'],
+  });
+  if (!hits.length) clearHighlight();
+});
 
-vehicleLayer = L.layerGroup().addTo(map);
-stopsLayer = L.layerGroup();
-routeLayer = L.layerGroup().addTo(map);
+mapPopup.on('close', () => {
+  if (urlStopId) {
+    urlStopId = null;
+    scheduleUrlSync();
+  }
+});
+
+globalThis.addEventListener('tbm-theme-change', () => {
+  syncPlanStyleToTheme();
+});
+
+function ensureMapOverlays() {
+  if (!map.isStyleLoaded()) return;
+  if (!map.getSource('tbm-routes')) {
+    map.addSource('tbm-routes', { type: 'geojson', data: EMPTY_GEOJSON });
+    map.addSource('tbm-stops', { type: 'geojson', data: EMPTY_GEOJSON });
+    map.addSource('tbm-vehicles', { type: 'geojson', data: EMPTY_GEOJSON });
+
+    map.addLayer({
+      id: 'tbm-routes-line',
+      type: 'line',
+      source: 'tbm-routes',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': ['coalesce', ['get', 'color'], DEFAULT_ROUTE_COLOR],
+        'line-width': 5,
+        'line-opacity': 0.85,
+      },
+    });
+
+    map.addLayer({
+      id: 'tbm-stops-circle',
+      type: 'circle',
+      source: 'tbm-stops',
+      minzoom: CONFIG.minStopZoom,
+      paint: {
+        'circle-radius': ['case', ['==', ['get', 'highlight'], 1], 7, 5],
+        'circle-color': '#1565c0',
+        'circle-stroke-width': 2,
+        'circle-stroke-color': '#ffffff',
+        'circle-opacity': ['case', ['==', ['get', 'dim'], 1], 0.22, 1],
+      },
+    });
+
+    map.addLayer({
+      id: 'tbm-vehicles-heading',
+      type: 'symbol',
+      source: 'tbm-vehicles',
+      layout: {
+        'text-field': '▲',
+        'text-size': 10,
+        'text-rotate': ['coalesce', ['get', 'bearing'], 0],
+        'text-rotation-alignment': 'map',
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+        'text-offset': [0, 1.15],
+      },
+      paint: {
+        'text-color': [
+          'case',
+          ['==', ['get', 'kind'], 'tram'],
+          '#c62828',
+          '#263238',
+        ],
+        'text-opacity': ['case', ['==', ['get', 'dim'], 1], 0.22, 1],
+      },
+    });
+
+    map.addLayer({
+      id: 'tbm-vehicles-label',
+      type: 'symbol',
+      source: 'tbm-vehicles',
+      layout: {
+        'text-field': ['coalesce', ['get', 'label'], ''],
+        'text-size': 11,
+        'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: {
+        'text-color': ['coalesce', ['get', 'textColor'], '#ffffff'],
+        'text-halo-color': ['coalesce', ['get', 'color'], DEFAULT_ROUTE_COLOR],
+        'text-halo-width': 3,
+        'text-opacity': ['case', ['==', ['get', 'dim'], 1], 0.22, 1],
+      },
+    });
+
+    for (const layerId of ['tbm-vehicles-label', 'tbm-stops-circle']) {
+      map.on('mouseenter', layerId, () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', layerId, () => {
+        map.getCanvas().style.cursor = '';
+      });
+    }
+
+    map.on('click', 'tbm-vehicles-label', (event) => {
+      event.originalEvent?.stopPropagation();
+      const feature = event.features?.[0];
+      if (!feature) return;
+      const props = feature.properties || {};
+      const routeId = props.routeId || '';
+      onMarkerActivate(routeId ? [routeId] : [], event.originalEvent, null, props.vehicleId || null);
+    });
+
+    map.on('click', 'tbm-stops-circle', (event) => {
+      event.originalEvent?.stopPropagation();
+      const feature = event.features?.[0];
+      if (!feature) return;
+      const stopId = feature.properties?.id;
+      if (!stopId) return;
+      const stop = stopsById.get(stopId);
+      if (!stop) return;
+      urlStopId = stopId;
+      onMarkerActivate(stop.routeIds || [], event.originalEvent, stopId);
+    });
+  }
+
+  mapOverlaysReady = true;
+  basemapControl?._syncButtons();
+
+  renderRoutePolylines();
+  renderStops();
+  renderVehicles(lastVehiclePositions);
+}
+
+/** @param {object} stop @param {number[]} lngLat */
+function openStopPopup(stop, lngLat) {
+  const popupParts = stopPopupShell(stop);
+  mapPopup.setDOMContent(popupParts.el);
+  mapPopup.setLngLat(lngLat).addTo(map);
+  urlStopId = stop.id;
+  scheduleUrlSync();
+  loadStopDepartures(stop.id, popupParts.deps);
+}
 
 function apiUrl(path) {
   const url = new URL(`${API_BASE}${path}`);
@@ -153,17 +418,6 @@ function routeTextColor(routeId) {
   return sanitizeHexColor(route?.textColor, DEFAULT_ROUTE_TEXT_COLOR);
 }
 
-function stopAccessibleName(stop) {
-  const name = stop.name || stop.id || t('stopUnknown');
-  return t('stopAria', name);
-}
-
-function vehicleAccessibleName(vehicle) {
-  const line = routeLabel(vehicle.routeId);
-  const id = vehicle.vehicleId ?? t('stopUnknown');
-  return t('vehicleAria', line, id);
-}
-
 function collectUrlState() {
   const center = map.getCenter();
   return {
@@ -189,14 +443,16 @@ function scheduleUrlSync() {
 }
 
 function applyBasemap(id) {
-  basemapId = id === 'sat' ? 'sat' : 'osm';
-  if (basemapId === 'sat') {
-    map.removeLayer(osmLayer);
-    satelliteLayer.addTo(map);
-  } else {
-    map.removeLayer(satelliteLayer);
-    osmLayer.addTo(map);
+  const next = id === 'sat' ? 'sat' : 'osm';
+  if (next === basemapId) {
+    if (next === 'osm') syncPlanStyleToTheme();
+    else basemapControl?._syncButtons();
+    return;
   }
+  basemapId = next;
+  mapOverlaysReady = false;
+  map.setStyle(basemapStyleFor(basemapId));
+  basemapControl?._syncButtons();
 }
 
 function applyUrlState(state) {
@@ -210,7 +466,7 @@ function applyUrlState(state) {
   applyBasemap(state.basemap);
 
   if (Number.isFinite(state.lat) && Number.isFinite(state.lng) && Number.isFinite(state.zoom)) {
-    map.setView([state.lat, state.lng], state.zoom, { animate: false });
+    map.jumpTo({ center: [state.lng, state.lat], zoom: state.zoom });
   }
 
   highlightedRouteIds.clear();
@@ -332,7 +588,7 @@ function createFavoriteButton(kind, id, label) {
   );
   btn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
   btn.addEventListener('click', (event) => {
-    L.DomEvent.stopPropagation(event);
+    event.stopPropagation();
     const nowFav = TbmFavorites.toggle(favoritesData, kind, id);
     btn.textContent = nowFav ? '★' : '☆';
     btn.setAttribute('aria-pressed', nowFav ? 'true' : 'false');
@@ -399,7 +655,10 @@ function renderFavorites() {
       btn.textContent = stop?.name || stopId;
       btn.addEventListener('click', () => {
         if (!stop) return;
-        map.setView([stop.latitude, stop.longitude], Math.max(map.getZoom(), CONFIG.minStopZoom));
+        map.jumpTo({
+          center: [stop.longitude, stop.latitude],
+          zoom: Math.max(map.getZoom(), CONFIG.minStopZoom),
+        });
         urlStopId = stopId;
         pendingPopupStopId = stopId;
         setHighlight(stop.routeIds || []);
@@ -424,37 +683,6 @@ function vehiclePopup(v) {
   if (v.stopId) appendLine(el, `Arrêt : ${v.stopId}`);
   if (v.stopStatus) appendLine(el, `Statut : ${tField('stopStatus', v.stopStatus, v.stopStatus)}`);
   return el;
-}
-
-function vehicleIcon(vehicle, dimmed) {
-  const bearing = Number.isFinite(vehicle.bearing) ? vehicle.bearing : 0;
-  const routeId = vehicle.routeId || '?';
-  const kind = isTramVehicle(vehicle) ? 'tram' : 'bus';
-  const marker = document.createElement('div');
-  marker.className = `vehicle-marker vehicle-marker--${kind}${dimmed ? ' marker-dimmed' : ''}`;
-
-  const badge = document.createElement('div');
-  badge.className = 'vehicle-badge';
-  badge.textContent = routeLabel(routeId);
-  badge.style.backgroundColor = routeColor(routeId);
-  badge.style.color = routeTextColor(routeId);
-
-  const heading = document.createElement('div');
-  heading.className = 'vehicle-heading';
-  heading.style.transform = `rotate(${bearing}deg)`;
-  heading.setAttribute('aria-hidden', 'true');
-
-  marker.setAttribute('role', 'img');
-  marker.setAttribute('aria-label', vehicleAccessibleName(vehicle));
-
-  marker.appendChild(badge);
-  marker.appendChild(heading);
-  return L.divIcon({
-    className: '',
-    html: marker.outerHTML,
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-  });
 }
 
 function stopPopupShell(stop) {
@@ -524,19 +752,6 @@ async function loadStopDepartures(stopId, container) {
   }
 }
 
-function stopIcon(stop, dimmed) {
-  const el = document.createElement('div');
-  el.className = `stop-icon${dimmed ? ' marker-dimmed' : ''}`;
-  el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', stopAccessibleName(stop));
-  return L.divIcon({
-    className: '',
-    html: el.outerHTML,
-    iconSize: [10, 10],
-    iconAnchor: [5, 5],
-  });
-}
-
 function formatFetchError(error) {
   if (error.name === 'TimeoutError') return 'délai dépassé';
   return error.message;
@@ -595,20 +810,6 @@ function patternLatLngs(pattern) {
   return latlngs;
 }
 
-function drawRoutePolylines(lineLatLngsList, color) {
-  for (const latlngs of lineLatLngsList) {
-    if (latlngs.length < 2) continue;
-    L.polyline(latlngs, {
-      color,
-      weight: 5,
-      opacity: 0.85,
-      lineCap: 'round',
-      lineJoin: 'round',
-      smoothFactor: 0,
-    }).addTo(routeLayer);
-  }
-}
-
 function patternFallbackLatLngs(routeId) {
   const patterns = patternsByRouteId.get(routeId);
   if (!patterns?.length) return [];
@@ -620,28 +821,53 @@ function patternFallbackLatLngs(routeId) {
   return lines;
 }
 
+function setSourceGeoJson(sourceId, data) {
+  const source = map.getSource(sourceId);
+  if (source) source.setData(data);
+}
+
 async function renderRoutePolylines() {
   const generation = ++polylineRenderGeneration;
+  if (!mapOverlaysReady) return;
+
   if (highlightedRouteIds.size === 0) {
-    routeLayer.clearLayers();
+    setSourceGeoJson('tbm-routes', EMPTY_GEOJSON);
     return;
   }
 
   await ensureRoutePatterns();
   if (generation !== polylineRenderGeneration) return;
 
-  routeLayer.clearLayers();
+  /** @type {object[]} */
+  const features = [];
 
   for (const routeId of highlightedRouteIds) {
     const color = routeColor(routeId);
-    const shapeLines = await TbmRouteShapes.loadRouteLatLngs(routeId);
+    const shapeCollection = await TbmRouteShapes.loadRouteGeoJSON(routeId);
     if (generation !== polylineRenderGeneration) return;
-    if (shapeLines?.length) {
-      drawRoutePolylines(shapeLines, color);
+    if (shapeCollection?.features?.length) {
+      for (const feature of shapeCollection.features) {
+        features.push({
+          ...feature,
+          properties: { ...feature.properties, color },
+        });
+      }
       continue;
     }
-    drawRoutePolylines(patternFallbackLatLngs(routeId), color);
+    for (const latlngs of patternFallbackLatLngs(routeId)) {
+      if (latlngs.length < 2) continue;
+      features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: latlngs.map(([lat, lng]) => [lng, lat]),
+        },
+        properties: { color },
+      });
+    }
   }
+
+  setSourceGeoJson('tbm-routes', { type: 'FeatureCollection', features });
 }
 
 function setHighlight(routeIds) {
@@ -665,7 +891,7 @@ function clearHighlight() {
 }
 
 function onMarkerActivate(routeIds, event, stopId = null, vehicleId = null) {
-  L.DomEvent.stopPropagation(event);
+  event?.stopPropagation?.();
   pendingPopupStopId = stopId;
   pendingPopupVehicleId = vehicleId;
   setHighlight(routeIds);
@@ -696,77 +922,54 @@ async function loadStops(options = {}) {
 }
 
 function renderStops() {
-  stopsLayer.clearLayers();
   stopsZoomHint = '';
+  if (!mapOverlaysReady) return;
 
-  if (!stopsToggle.checked) {
-    if (stopsLayer && map.hasLayer(stopsLayer)) map.removeLayer(stopsLayer);
+  if (!stopsToggle.checked || map.getZoom() < CONFIG.minStopZoom) {
+    if (map.getZoom() < CONFIG.minStopZoom && stopsToggle.checked) {
+      stopsZoomHint = t('stopsZoomStatus', CONFIG.minStopZoom);
+    }
+    setSourceGeoJson('tbm-stops', EMPTY_GEOJSON);
     renderStatus();
     scheduleUrlSync();
     return;
   }
 
-  if (map.getZoom() < CONFIG.minStopZoom) {
-    stopsZoomHint = t('stopsZoomStatus', CONFIG.minStopZoom);
-    if (map.hasLayer(stopsLayer)) map.removeLayer(stopsLayer);
-    renderStatus();
-    scheduleUrlSync();
-    return;
-  }
+  /** @type {object[]} */
+  const features = [];
+  /** @type {object|null} */
+  let popupStop = null;
+  /** @type {number[]|null} */
+  let popupCoords = null;
 
-  let rendered = 0;
-  /** @type {L.Marker|null} */
-  let popupMarker = null;
   for (const stop of stopsData) {
     if (!Number.isFinite(stop.latitude) || !Number.isFinite(stop.longitude)) continue;
     if (!stopMatchesFilter(stop)) continue;
 
     const routeIds = stop.routeIds || [];
     const dimmed = highlightedRouteIds.size > 0 && !routeIds.some((id) => highlightedRouteIds.has(id));
-    const stopName = stopAccessibleName(stop);
-    const popupParts = stopPopupShell(stop);
-    const marker = L.marker([stop.latitude, stop.longitude], {
-      icon: stopIcon(stop, dimmed),
-      alt: stopName,
-      title: stopName,
-      zIndexOffset: dimmed ? -100 : stopServesHighlight(routeIds) ? 200 : 0,
-    })
-      .bindPopup(popupParts.el)
-      .addTo(stopsLayer);
 
-    marker.on('click', (event) => {
-      urlStopId = stop.id;
-      onMarkerActivate(routeIds, event, stop.id);
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [stop.longitude, stop.latitude] },
+      properties: {
+        id: stop.id,
+        dim: dimmed ? 1 : 0,
+        highlight: stopServesHighlight(routeIds) ? 1 : 0,
+      },
     });
-    marker.on('popupopen', () => {
-      urlStopId = stop.id;
-      scheduleUrlSync();
-      if (programmaticPopupStopId !== stop.id) {
-        loadStopDepartures(stop.id, popupParts.deps);
-        return;
-      }
-      programmaticPopupStopId = null;
-      loadStopDepartures(stop.id, popupParts.deps);
-    });
-    marker.on('popupclose', () => {
-      if (urlStopId === stop.id) {
-        urlStopId = null;
-        scheduleUrlSync();
-      }
-    });
-    if (pendingPopupStopId === stop.id) popupMarker = marker;
-    rendered += 1;
+
+    if (pendingPopupStopId === stop.id) {
+      popupStop = stop;
+      popupCoords = [stop.longitude, stop.latitude];
+    }
   }
 
-  if (popupMarker) {
-    programmaticPopupStopId = pendingPopupStopId;
-    popupMarker.openPopup();
-  }
+  setSourceGeoJson('tbm-stops', { type: 'FeatureCollection', features });
 
-  if (rendered > 0) {
-    stopsLayer.addTo(map);
-  } else if (map.hasLayer(stopsLayer)) {
-    map.removeLayer(stopsLayer);
+  if (popupStop && popupCoords) {
+    openStopPopup(popupStop, popupCoords);
+    pendingPopupStopId = null;
   }
 
   renderStatus();
@@ -775,10 +978,10 @@ function renderStops() {
 
 function renderVehicles(positions) {
   const list = Array.isArray(positions) ? positions : lastVehiclePositions;
-  vehicleLayer.clearLayers();
+  if (!mapOverlaysReady) return;
 
   if (!vehiclesToggle.checked) {
-    if (map.hasLayer(vehicleLayer)) map.removeLayer(vehicleLayer);
+    setSourceGeoJson('tbm-vehicles', EMPTY_GEOJSON);
     const timeLabel = lastVehicleFetchAt ? formatTime(lastVehicleFetchAt) : '—';
     vehiclesStatus = { kind: 'ok', message: t('vehiclesHidden', timeLabel) };
     renderStatus();
@@ -786,34 +989,56 @@ function renderVehicles(positions) {
     return;
   }
 
-  if (!map.hasLayer(vehicleLayer)) vehicleLayer.addTo(map);
-
+  /** @type {object[]} */
+  const features = [];
   let rendered = 0;
-  /** @type {L.Marker|null} */
-  let popupMarker = null;
+  /** @type {object|null} */
+  let popupVehicle = null;
+
   for (const vehicle of list) {
     if (!Number.isFinite(vehicle.latitude) || !Number.isFinite(vehicle.longitude)) continue;
     if (!matchesRouteFilter(vehicle.routeId)) continue;
 
     const dimmed = isDimmed(vehicle.routeId);
-    const vehicleName = vehicleAccessibleName(vehicle);
-    const marker = L.marker([vehicle.latitude, vehicle.longitude], {
-      icon: vehicleIcon(vehicle, dimmed),
-      alt: vehicleName,
-      title: vehicleName,
-      zIndexOffset: dimmed ? -100 : isHighlighted(vehicle.routeId) ? 300 : 0,
-    })
-      .bindPopup(vehiclePopup(vehicle))
-      .addTo(vehicleLayer);
+    const routeId = vehicle.routeId || '';
+    const bearing = Number.isFinite(vehicle.bearing) ? vehicle.bearing : 0;
+    const kind = isTramVehicle(vehicle) ? 'tram' : 'bus';
 
-    marker.on('click', (event) => {
-      if (vehicle.routeId) onMarkerActivate([vehicle.routeId], event, null, vehicle.vehicleId ?? null);
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [vehicle.longitude, vehicle.latitude],
+      },
+      properties: {
+        routeId,
+        vehicleId: vehicle.vehicleId ?? '',
+        label: routeLabel(routeId),
+        color: routeColor(routeId),
+        textColor: routeTextColor(routeId),
+        bearing,
+        kind,
+        dim: dimmed ? 1 : 0,
+        latitude: vehicle.latitude,
+        longitude: vehicle.longitude,
+        stopId: vehicle.stopId ?? '',
+        stopStatus: vehicle.stopStatus ?? '',
+      },
     });
-    if (pendingPopupVehicleId && vehicle.vehicleId === pendingPopupVehicleId) popupMarker = marker;
+
+    if (pendingPopupVehicleId && vehicle.vehicleId === pendingPopupVehicleId) {
+      popupVehicle = vehicle;
+    }
     rendered += 1;
   }
 
-  if (popupMarker) popupMarker.openPopup();
+  setSourceGeoJson('tbm-vehicles', { type: 'FeatureCollection', features });
+
+  if (popupVehicle) {
+    mapPopup.setDOMContent(vehiclePopup(popupVehicle));
+    mapPopup.setLngLat([popupVehicle.longitude, popupVehicle.latitude]).addTo(map);
+    pendingPopupVehicleId = null;
+  }
 
   const timeLabel = lastVehicleFetchAt ? formatTime(lastVehicleFetchAt) : '—';
   vehiclesStatus = { kind: 'ok', message: t('vehicleCount', rendered, timeLabel) };
@@ -962,14 +1187,6 @@ highlightClearEl.addEventListener('click', clearHighlight);
 stopsToggle.addEventListener('change', renderStops);
 vehiclesToggle.addEventListener('change', () => renderVehicles(lastVehiclePositions));
 
-map.on('zoomend', renderStops);
-map.on('moveend', scheduleUrlSync);
-map.on('click', clearHighlight);
-map.on('baselayerchange', (event) => {
-  basemapId = event.layer === satelliteLayer ? 'sat' : 'osm';
-  scheduleUrlSync();
-});
-
 shareLinkEl?.addEventListener('click', async () => {
   try {
     await TbmUrlState.copyShareLink(collectUrlState());
@@ -996,8 +1213,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function init() {
-  TbmTheme.start();
-
   vehiclesStatus = { kind: 'loading', message: t('loadingData') };
   renderStatus();
   startVehicleRefresh();
@@ -1028,5 +1243,13 @@ async function init() {
 
   renderStatus();
 }
+
+/** @type {any} */
+globalThis.__TBM_TEST__ = {
+  map: () => map,
+  planVectorStyleUrl: () => planVectorStyleUrl(),
+  planThemeForMap: () => planThemeForMap(),
+  isDarkPlanStyle: () => openFreeMapBackgroundIsDark(),
+};
 
 init();

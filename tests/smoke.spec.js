@@ -57,6 +57,10 @@ async function gotoApp(page, hash = '') {
   await page.goto(`/${hash}`);
   await page.locator('#alerts-dismiss').click({ timeout: 5000 }).catch(() => {});
   await expect(page.locator('.route-item')).toBeVisible({ timeout: 15_000 });
+  await page.waitForFunction(
+    () => typeof globalThis.__TBM_TEST__?.map === 'function' && globalThis.__TBM_TEST__.map().isStyleLoaded(),
+    { timeout: 20_000 },
+  );
 }
 
 test('carte et couches de base', async ({ page }) => {
@@ -64,7 +68,7 @@ test('carte et couches de base', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await gotoApp(page);
   await expect(page.locator('#map')).toBeVisible();
-  await expect(page.locator('.leaflet-container')).toBeVisible();
+  await expect(page.locator('.maplibregl-map')).toBeVisible();
   await expect(page.locator('#status')).not.toHaveText(/Erreur/i, { timeout: 15_000 });
   expect(errors.filter((m) => /Content Security Policy/i.test(m))).toHaveLength(0);
 });
@@ -93,17 +97,16 @@ test('favoris persistés', async ({ page }) => {
   await expect(page.locator('#favorites-panel .favorites-jump')).toHaveCount(1);
 });
 
-async function countHighlightPolylineVertices(page) {
+async function countHighlightRouteVertices(page) {
   return page.evaluate(() => {
-    const pane = document.querySelector('.leaflet-overlay-pane');
-    if (!pane) return 0;
+    const map = globalThis.__TBM_TEST__.map();
+    const source = map.getSource('tbm-routes');
+    if (!source) return 0;
+    const payload = source._data || source.serialize?.()?.data;
     let max = 0;
-    for (const path of pane.querySelectorAll('path.leaflet-interactive')) {
-      const strokeWidth = Number.parseFloat(path.getAttribute('stroke-width') || '0');
-      if (strokeWidth < 4) continue;
-      const d = path.getAttribute('d') || '';
-      const moves = (d.match(/L/g) || []).length + (d.match(/M/g) || []).length;
-      if (moves > max) max = moves;
+    for (const feature of payload?.features || []) {
+      const coords = feature.geometry?.coordinates;
+      if (Array.isArray(coords)) max = Math.max(max, coords.length);
     }
     return max;
   });
@@ -115,7 +118,16 @@ test('tracé GTFS shape au surlignage', async ({ page }) => {
   );
   await gotoApp(page, '#hl=line-7');
   await shapeLoaded;
-  const vertices = await countHighlightPolylineVertices(page);
+  await page.waitForFunction(
+  () => {
+      const map = globalThis.__TBM_TEST__.map();
+      const source = map.getSource('tbm-routes');
+      const payload = source?._data || source?.serialize?.()?.data;
+      return (payload?.features?.length || 0) > 0;
+    },
+    { timeout: 10_000 },
+  );
+  const vertices = await countHighlightRouteVertices(page);
   expect(vertices).toBeGreaterThanOrEqual(4);
 });
 
@@ -167,9 +179,47 @@ test('repli polyligne arrêts sans shape', async ({ page }) => {
   await page.goto('/#hl=line-7');
   await page.locator('#alerts-dismiss').click({ timeout: 5000 }).catch(() => {});
   await expect(page.locator('.route-item')).toBeVisible({ timeout: 15_000 });
-  await page.waitForTimeout(500);
-  const vertices = await countHighlightPolylineVertices(page);
+  await page.waitForFunction(
+    () => globalThis.__TBM_TEST__?.map?.().isStyleLoaded?.(),
+    { timeout: 20_000 },
+  );
+  await page.waitForTimeout(800);
+  const vertices = await countHighlightRouteVertices(page);
   expect(vertices).toBeLessThanOrEqual(3);
+});
+
+async function waitForPlanStyleDark(page, wantDark) {
+  await page.waitForFunction(
+    (dark) => {
+      const map = globalThis.__TBM_TEST__?.map?.();
+      if (!map?.isStyleLoaded?.()) return false;
+      return globalThis.__TBM_TEST__.isDarkPlanStyle() === dark;
+    },
+    wantDark,
+    { timeout: 45_000 },
+  );
+}
+
+test('fond OpenFreeMap sombre au chargement', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('tbm-theme-preference-v1', 'dark');
+  });
+  await gotoApp(page);
+  await waitForPlanStyleDark(page, true);
+  expect(await page.evaluate(() => globalThis.__TBM_TEST__.planVectorStyleUrl())).toContain('/styles/dark');
+  await page.waitForFunction(
+    () => !!globalThis.__TBM_TEST__?.map?.().getSource?.('tbm-vehicles'),
+    { timeout: 15_000 },
+  );
+});
+
+test('bascule thème plan clair / sombre', async ({ page }) => {
+  await gotoApp(page);
+  await waitForPlanStyleDark(page, false);
+  await page.evaluate(() => TbmTheme.apply('dark'));
+  await waitForPlanStyleDark(page, true);
+  await page.evaluate(() => TbmTheme.apply('light'));
+  await waitForPlanStyleDark(page, false);
 });
 
 test('bandeau alertes', async ({ page }) => {

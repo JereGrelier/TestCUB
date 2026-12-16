@@ -32,19 +32,33 @@
 
   /**
    * @param {object} collection GeoJSON FeatureCollection
-   * @returns {number[][][]} Leaflet latlngs per feature
+   * @returns {object} valid LineString features only
    */
-  function collectionToLatLngs(collection) {
-    const out = [];
-    if (!collection?.features?.length) return out;
+  function lineFeaturesFromCollection(collection) {
+    const features = [];
+    if (!collection?.features?.length) return features;
     for (const feature of collection.features) {
       const coords = feature.geometry?.coordinates;
       if (feature.geometry?.type !== 'LineString' || !Array.isArray(coords) || coords.length < 2) {
         continue;
       }
-      out.push(coords.map(([lng, lat]) => [lat, lng]));
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: coords },
+        properties: feature.properties || {},
+      });
     }
-    return out;
+    return features;
+  }
+
+  /**
+   * @param {object} collection GeoJSON FeatureCollection
+   * @returns {number[][][]} [lat, lng] per line (legacy helpers)
+   */
+  function collectionToLatLngs(collection) {
+    return lineFeaturesFromCollection(collection).map((f) =>
+      f.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+    );
   }
 
   /**
@@ -75,5 +89,25 @@
     }
   }
 
-  global.TbmRouteShapes = { ensureIndex, loadRouteLatLngs };
+  /**
+   * @param {string} routeId
+   * @returns {Promise<{ type: 'FeatureCollection', features: object[] }|null>}
+   */
+  async function loadRouteGeoJSON(routeId) {
+    const latlngLines = await loadRouteLatLngs(routeId);
+    if (!latlngLines?.length) return null;
+    return {
+      type: 'FeatureCollection',
+      features: latlngLines.map((latlngs) => ({
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: latlngs.map(([lat, lng]) => [lng, lat]),
+        },
+        properties: {},
+      })),
+    };
+  }
+
+  global.TbmRouteShapes = { ensureIndex, loadRouteLatLngs, loadRouteGeoJSON };
 })(typeof window !== 'undefined' ? window : globalThis);
