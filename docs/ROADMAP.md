@@ -50,17 +50,42 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 
 ### Animation des véhicules le long des shapes
 
-- **Contexte :** interpolation entre positions successives sur la géométrie réelle (cf. [SL Live Map](https://github.com/gunnarr/sl-map-open-source)) ou visualisation 3D ([gtfs-box](https://github.com/nagix/gtfs-box)).
+- **Contexte :** interpolation entre positions successives sur la géométrie réelle (cf. [SL Live Map](https://github.com/gunnarr/sl-map-open-source)) ou visualisation 3D ([gtfs-box](https://github.com/nagix/gtfs-box)). Pour la variante 3D (modèles tram/bus), voir [Carte en 3D](#carte-en-3d) — après les shapes et la migration MapLibre.
 - **Effort :** élevé.
 - **Prérequis :** shapes GeoJSON ; boucle d’animation performante.
 - **Risques :** dérive si le flux saute des updates ; coût CPU.
 
 ### Migration MapLibre GL
 
-- **Contexte :** tuiles vectorielles, WebGL, styles riches.
-- **Effort :** très élevé (vendoring MapLibre, refonte CSP `worker-src`, styles, contrôles).
-- **Prérequis :** source de tuiles vectorielles compatible licence.
+- **Contexte :** tuiles vectorielles, WebGL, styles riches. Prérequis indispensable à la [Carte en 3D](#carte-en-3d) : Leaflet est limité au 2D (pas d’extrusion ni de pitch).
+- **Effort :** très élevé (estimation : 4–8 semaines-homme — vendoring MapLibre, refonte CSP `worker-src`, styles, contrôles).
+- **Prérequis :** source de tuiles vectorielles compatible licence ; à planifier après les [formes d’itinéraires réelles](#formes-ditinéraires-réelles-shapes-gtfs) si l’on vise aussi l’animation sur géométrie fine.
 - **Risques :** taille du bundle vendu ; régression accessibilité.
+
+### Carte en 3D
+
+- **Contexte :** enrichir la carte (bâtiments extrudés, inclinaison/rotation, relief optionnel, véhicules 3D animés). Ordre recommandé des jalons : (1) [formes d’itinéraires réelles](#formes-ditinéraires-réelles-shapes-gtfs) (script de build, moyen terme) ; (2) [migration MapLibre GL](#migration-maplibre-gl) ; (3) bâtiments 3D et pitch ; (4) [véhicules 3D animés](#animation-des-véhicules-le-long-des-shapes) le long des shapes.
+- **Effort :** variable selon le niveau (estimations ci-dessous) ; l’ensemble 1→4 est **très élevé** (plusieurs mois-homme cumulés, hors maintenance continue).
+
+- **Niveau 1 — Bâtiments 3D et pitch/rotation**
+  - `fill-extrusion` MapLibre alimenté par les tuiles vectorielles : hauteurs OpenStreetMap via schéma OpenMapTiles (`render_height`, `render_min_height`) et fournisseurs gratuits (ex. OpenFreeMap), ou hauteurs **IGN BD TOPO** ([Licence Ouverte Etalab](https://www.etalab.gouv.fr/licence-ouverte-open-licence)) pour une meilleure fidélité sur le bâti bordelais.
+  - **Effort (estimation) :** moyen — environ 2–4 semaines-homme selon source des hauteurs et finition du style. **Meilleur rapport effort / impact.**
+
+- **Niveau 2 — Relief (terrain)**
+  - Tuiles d’élévation libres (DEM) : `hillshade` ou terrain MapLibre.
+  - **Effort (estimation) :** faible à moyen — quelques jours à ~1 semaine-homme.
+  - **Valeur :** faible sur Bordeaux Métropole (plateau très plat, sauf coteaux rive droite) — **optionnel**.
+
+- **Niveau 3 — Véhicules 3D animés**
+  - Modèles tram et bus orientés par bearing, interpolés sur les shapes ; couche personnalisée **deck.gl** ou **three.js** dans MapLibre.
+  - Références : [gtfs-box](https://github.com/nagix/gtfs-box), [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d).
+  - **Effort (estimation) :** très élevé — environ 4–10 semaines-homme selon qualité des modèles, lissage et perfs mobile. **Partie la plus lourde** ; nécessite shapes + interpolation fiable (cf. animation 2D/3D ci-dessus).
+
+- **Prérequis :** enchaînement shapes → MapLibre → niveaux 1–3 ; pipeline GTFS-RT et shapes alignés ; stratégie de repli 2D.
+- **Risques / limites :**
+  - Charge GPU et batterie sur mobiles modestes → **carte 2D par défaut** ou **repli** avec détection WebGL.
+  - La couche satellite [EOX](#fond-satellite-compatible-usage-commercial) peut se draper au sol mais **ne fournit pas de bâtiments photoréalistes** ; les Google 3D Tiles sont exclus du projet.
+  - **CSP** : `worker-src blob:` ou build MapLibre compatible CSP ; **taille du bundle** (MapLibre + éventuellement deck.gl/three.js + modèles).
 
 ### Fond satellite compatible usage commercial
 
