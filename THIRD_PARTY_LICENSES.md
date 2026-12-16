@@ -4,16 +4,23 @@ The **TestCUB application source code** is licensed under the [MIT License](LICE
 The licenses below apply to **bundled libraries and remote data/tiles** used by the app.
 Map imagery and transport data are **not** covered by the MIT license.
 
-## Leaflet 1.9.4
+## MapLibre GL JS 4.7.1
 
-- **Component:** JavaScript mapping library (vendored in `vendor/leaflet/`)
-- **Copyright:** Vladimir Agafonkin, CloudMade
-- **License:** BSD 2-Clause — SPDX `BSD-2-Clause`
-- **URL:** https://leafletjs.com/
+- **Component:** JavaScript WebGL mapping library (vendored in `vendor/maplibre-gl/`)
+- **Copyright:** MapLibre contributors
+- **License:** BSD 3-Clause — SPDX `BSD-3-Clause`
+- **URL:** https://maplibre.org/
 
-## OpenStreetMap map tiles (default basemap)
+## OpenFreeMap (default vector basemap)
 
-- **Product:** OpenStreetMap raster tiles
+- **Product:** OpenFreeMap vector tiles and styles (e.g. Liberty)
+- **Copyright:** © [OpenMapTiles](https://openmaptiles.org/) © OpenStreetMap contributors
+- **License:** Map tiles/schema per OpenFreeMap / OpenMapTiles terms; style MIT — see https://github.com/hyperknot/openfreemap
+- **URL:** https://openfreemap.org/
+- **Attribution (when plan basemap active):** OpenFreeMap © OpenMapTiles — Data from OpenStreetMap
+
+## OpenStreetMap (map data in vector basemap)
+
 - **Copyright:** © OpenStreetMap contributors
 - **License:** Open Database License (ODbL) 1.0
 - **URL:** https://www.openstreetmap.org/copyright

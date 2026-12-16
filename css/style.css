@@ -483,32 +483,52 @@ body:has(#alerts-banner:not([hidden])) #toolbar {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
-.leaflet-popup-content {
+.maplibregl-popup-content {
   margin: 0.65rem 0.8rem;
   font-size: 0.85rem;
   line-height: 1.4;
+  color: var(--text);
 }
 
-.leaflet-popup-content strong {
+.maplibregl-popup-content strong {
   display: block;
   margin-bottom: 0.25rem;
 }
 
-.leaflet-control-zoom a {
+.maplibregl-ctrl-group button {
   color: var(--text);
 }
 
-.leaflet-bottom.leaflet-right {
+.maplibregl-ctrl-bottom-right {
   bottom: 0.85rem;
   right: 0.85rem;
   z-index: 900;
 }
 
-.leaflet-control-layers,
-.leaflet-control-zoom {
+.maplibregl-ctrl-bottom-left {
+  bottom: 0.85rem;
+  left: 0.85rem;
+  z-index: 900;
+  max-width: min(28rem, calc(100vw - 22rem));
+}
+
+.maplibregl-ctrl-group,
+.tbm-basemap-ctrl {
   box-shadow: var(--shadow);
   border-radius: 10px;
   overflow: hidden;
+}
+
+.tbm-basemap-ctrl button {
+  font-size: 0.72rem;
+  font-weight: 700;
+  min-width: 2.35rem;
+  padding: 0 0.35rem;
+}
+
+.tbm-basemap-ctrl button.is-active {
+  background: var(--tbm-blue);
+  color: #fff;
 }
 
 .marker-dimmed {

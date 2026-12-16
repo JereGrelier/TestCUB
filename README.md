@@ -13,7 +13,7 @@ Hébergement compatible GitHub Pages (HTML/CSS/JS, sans build).
 | Document | Description |
 |----------|-------------|
 | [LICENSE](LICENSE) | Code source sous licence MIT (© 2026 Jérémy Grelier) |
-| [NOTICE](NOTICE) | Attributions tierces (OSM, Bordeaux Métropole, Leaflet, Mecatran, EOX) |
+| [NOTICE](NOTICE) | Attributions tierces (OSM, OpenFreeMap, Bordeaux Métropole, MapLibre, Mecatran, EOX) |
 | [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) | Licences tierces (SPDX, conditions satellite EOX, tuiles OSM) |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution et PR |
 | [SECURITY.md](SECURITY.md) | Signalement de vulnérabilités |
@@ -38,12 +38,12 @@ Le site utilise des **chemins relatifs** (`css/`, `js/`, `icons/`) — compatibl
 | Ressource | Stratégie |
 |-----------|-----------|
 | `index.html` | Court (navigateur + `max-age=300` via `_headers` sur Netlify/Cloudflare) |
-| `css/`, `js/`, `vendor/`, `icons/` | `?v=5` dans `index.html` — incrémenter à chaque déploiement ; `immutable` via `_headers` |
+| `css/`, `js/`, `vendor/`, `icons/` | `?v=` dans `index.html` — incrémenter à chaque déploiement ; `immutable` via `_headers` |
 
 ### Sécurité
 
 - Clé API **publique** open data uniquement (`config.example.js`) — pas de secret personnel dans git
-- CSP meta : `script-src 'self'` ; `style-src 'self' 'unsafe-inline'` (requis par Leaflet et les styles inline des marqueurs) ; API Mecatran en `connect-src` ; tuiles OSM et satellite EOX en `img-src` — Leaflet vendu dans `vendor/leaflet/`
+- CSP meta : `script-src 'self'` ; `style-src 'self' 'unsafe-inline'` ; `worker-src` / `child-src` `blob:` (workers MapLibre) ; API Mecatran + tuiles [OpenFreeMap](https://openfreemap.org) en `connect-src` ; raster satellite EOX + tuiles OpenFreeMap en `img-src` — MapLibre GL JS vendu dans `vendor/maplibre-gl/`
 - `_headers` : CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (hôtes compatibles Netlify/Cloudflare)
 
 ### PWA légère
@@ -81,7 +81,7 @@ Puis remplacez dans `index.html` la ligne `config.example.js` par `config.js`. L
 | Tracés de lignes (surlignage) | Fichiers GeoJSON `data/shapes/` (géométrie GTFS `shapes.txt` simplifiée) ; repli sur [patterns Mecatran](https://bdx.mecatran.com/utw/ws/gtfs/routes/bordeaux?includePatterns=true) si absent | Statique (MAJ hebdo) |
 | Arrêts | [Mecatran GTFS stops](https://bdx.mecatran.com/utw/ws/gtfs/stops/bordeaux) | Statique (offre GTFS) |
 | Alertes trafic | [Mecatran GTFS-RT alerts](https://bdx.mecatran.com/utw/ws/gtfsfeed/alerts/bordeaux?apiKey=opendata-bordeaux-metropole-flux-gtfs-rt) | ~60 s |
-| Fond de carte plan | [OpenStreetMap](https://www.openstreetmap.org/) | — |
+| Fond de carte plan | [OpenFreeMap](https://openfreemap.org) (tuiles vectorielles, données OSM) | — |
 | Fond satellite (option) | [EOxCloudless Sentinel-2 2020](https://cloudless.eox.at) ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), usage non commercial) | 2020 |
 
 **Ne pas utiliser** le jeu DataHub `sv_vehic_p` pour le suivi live : il accuse un retard d’environ 2 heures.
@@ -101,9 +101,9 @@ Les arrêts peuvent aussi être obtenus via l’ODS `sv_arret_p` ; cette carte u
 - **Filtre par ligne** : liste searchable multi-sélection ; filtre véhicules et arrêts associés.
 - **Surlignage** : clic sur un arrêt ou véhicule surligne la/les ligne(s) associée(s), trace la géométrie GTFS simplifiée (`data/shapes/`) ou, à défaut, une polyligne arrêt-à-arrêt ; effacer via le fond de carte ou le bouton dédié.
 - **Prochains passages** : chargés à l’ouverture du popup d’arrêt (API Mecatran `realtime/stop`).
-- **Véhicules** : pastilles colorées par ligne (bus / tram), badge numéro de ligne ; statuts traduits en français (`js/i18n.js`).
-- **Fonds de carte** : OSM par défaut ; satellite EOxCloudless 2020 (EOX, CC BY-NC-SA 4.0, non commercial) en option via le sélecteur en bas à droite.
-- **Contrôles Leaflet** : zoom et basemap en bas à droite (hors du panneau latéral).
+- **Véhicules** : symboles WebGL (pastilles + libellé de ligne, bus / tram) ; statuts traduits en français (`js/i18n.js`).
+- **Fonds de carte** : OpenFreeMap (style Liberty) par défaut ; satellite EOxCloudless 2020 (EOX, CC BY-NC-SA 4.0, non commercial) en option via Plan / Sat en bas à droite.
+- **Contrôles carte** : zoom MapLibre et bascule plan/satellite en bas à droite (hors du panneau latéral).
 - **Lien partageable** : état de la carte dans le hash URL (`f`, `hl`, `s`, `c`, `z`, `b`, `v`, `st`) + bouton « copier le lien ».
 - **Favoris** : étoile sur lignes et arrêts, panneau de raccourcis (`localStorage`, clé versionnée).
 - **Alertes trafic** : flux GTFS-RT `/gtfsfeed/alerts/bordeaux` (~60 s), bandeau accessible ; lignes concernées quand présentes dans le flux.
@@ -150,8 +150,8 @@ Workflow hebdomadaire [`.github/workflows/update-shapes.yml`](.github/workflows/
 | Composant | Licence |
 |-----------|---------|
 | **Code source** (ce dépôt) | [MIT](LICENSE) — © 2026 Jérémy Grelier |
-| **Leaflet** 1.9.4 | [BSD 2-Clause](https://opensource.org/licenses/BSD-2-Clause) |
-| **Tuiles OSM** (fond plan) | [ODbL](https://www.openstreetmap.org/copyright) — © contributeurs OpenStreetMap |
+| **MapLibre GL JS** 4.7.1 | [BSD 3-Clause](https://opensource.org/licenses/BSD-3-Clause) |
+| **OpenFreeMap** (fond plan vectoriel) | [MIT](https://github.com/hyperknot/openfreemap/blob/main/LICENSE.md) — données © [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL) |
 | **Imagerie satellite** (option) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — EOxCloudless / EOX IT Services GmbH |
 | **Données TBM** | [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence) |
 
@@ -159,5 +159,5 @@ L’imagerie satellite **n’est pas** sous licence MIT. Détails, texte d’att
 
 ## Stack
 
-- [Leaflet](https://leafletjs.com/) 1.9.4 (vendu localement) + tuiles OSM
+- [MapLibre GL JS](https://maplibre.org/) 4.7.1 (vendu dans `vendor/maplibre-gl/`) + tuiles vectorielles [OpenFreeMap](https://openfreemap.org)
 - JavaScript vanilla, sans dépendance de build

@@ -29,7 +29,7 @@ export default [
       sourceType: 'script',
       globals: {
         ...globals.browser,
-        L: 'readonly',
+        maplibregl: 'readonly',
         t: 'readonly',
         tField: 'readonly',
         applyI18nDom: 'readonly',

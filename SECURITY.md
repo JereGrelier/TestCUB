@@ -27,7 +27,7 @@ You can also refer to `SECURITY.md` in this repository or `/.well-known/security
 
 - **Third-party APIs and feeds** (Mecatran GTFS-RT, Bordeaux Métropole open data, OpenStreetMap tile servers): report issues to those providers
 - **TBM / Bordeaux Métropole operations** (service disruptions, vehicle accuracy, official apps)
-- **Upstream dependencies** (e.g. Leaflet): report to the upstream project; we will upgrade vendored copies when fixes are available
+- **Upstream dependencies** (e.g. MapLibre GL JS): report to the upstream project; we will upgrade vendored copies when fixes are available
 - Denial-of-service against public open-data endpoints
 - Social engineering or physical security of the transport network
 

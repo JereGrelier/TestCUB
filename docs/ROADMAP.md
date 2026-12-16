@@ -21,7 +21,7 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 ### Couche vélo TBM (GBFS V3)
 
 - **Contexte :** Le Vélo TBM expose `station_status` (ttl ~60 s, CORS ouvert, sans clé).
-- **Effort :** faible à moyen (couche Leaflet, panneau stations, rafraîchissement 60 s).
+- **Effort :** faible à moyen (couche carte WebGL, panneau stations, rafraîchissement 60 s).
 - **Prérequis :** URL GBFS V3 stable Bordeaux ; icônes et i18n.
 - **Risques :** changement de schéma GBFS ; densité des stations en zoom faible.
 
@@ -42,7 +42,7 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 ### Regroupement d’arrêts (cluster canvas)
 
 - **Contexte :** au-delà du zoom 14, des milliers de points peuvent impacter les perfs.
-- **Effort :** moyen (plugin Leaflet canvas ou cluster maison léger).
+- **Effort :** moyen (cluster GeoJSON / supercluster côté source).
 - **Prérequis :** tests perfs mobile.
 - **Risques :** accessibilité des clusters ; cohérence avec favoris et deep links.
 
@@ -55,16 +55,9 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 - **Prérequis :** shapes GeoJSON ; boucle d’animation performante.
 - **Risques :** dérive si le flux saute des updates ; coût CPU.
 
-### Migration MapLibre GL
-
-- **Contexte :** tuiles vectorielles, WebGL, styles riches. Prérequis indispensable à la [Carte en 3D](#carte-en-3d) : Leaflet est limité au 2D (pas d’extrusion ni de pitch).
-- **Effort :** très élevé (estimation : 4–8 semaines-homme — vendoring MapLibre, refonte CSP `worker-src`, styles, contrôles).
-- **Prérequis :** source de tuiles vectorielles compatible licence ; à planifier après les [formes d’itinéraires réelles](#formes-ditinéraires-réelles-shapes-gtfs) si l’on vise aussi l’animation sur géométrie fine.
-- **Risques :** taille du bundle vendu ; régression accessibilité.
-
 ### Carte en 3D
 
-- **Contexte :** enrichir la carte (bâtiments extrudés, inclinaison/rotation, relief optionnel, véhicules 3D animés). Ordre recommandé des jalons : (1) [formes d’itinéraires réelles](#formes-ditinéraires-réelles-shapes-gtfs) (script de build, moyen terme) ; (2) [migration MapLibre GL](#migration-maplibre-gl) ; (3) bâtiments 3D et pitch ; (4) [véhicules 3D animés](#animation-des-véhicules-le-long-des-shapes) le long des shapes.
+- **Contexte :** enrichir la carte (bâtiments extrudés, inclinaison/rotation, relief optionnel, véhicules 3D animés). Ordre recommandé : (1) [formes d’itinéraires réelles](#formes-ditinéraires-réelles-shapes-gtfs) si besoin de géométrie encore plus fine ; (2) bâtiments 3D et pitch ; (3) [véhicules 3D animés](#animation-des-véhicules-le-long-des-shapes) le long des shapes. La base **MapLibre GL** est en place (tuiles OpenFreeMap, couches GeoJSON WebGL).
 - **Effort :** variable selon le niveau (estimations ci-dessous) ; l’ensemble 1→4 est **très élevé** (plusieurs mois-homme cumulés, hors maintenance continue).
 
 - **Niveau 1 — Bâtiments 3D et pitch/rotation**
@@ -81,7 +74,7 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
   - Références : [gtfs-box](https://github.com/nagix/gtfs-box), [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d).
   - **Effort (estimation) :** très élevé — environ 4–10 semaines-homme selon qualité des modèles, lissage et perfs mobile. **Partie la plus lourde** ; nécessite shapes + interpolation fiable (cf. animation 2D/3D ci-dessus).
 
-- **Prérequis :** enchaînement shapes → MapLibre → niveaux 1–3 ; pipeline GTFS-RT et shapes alignés ; stratégie de repli 2D.
+- **Prérequis :** shapes + pipeline GTFS-RT alignés ; stratégie de repli 2D (détection WebGL / pitch désactivé).
 - **Risques / limites :**
   - Charge GPU et batterie sur mobiles modestes → **carte 2D par défaut** ou **repli** avec détection WebGL.
   - La couche satellite [EOX](#fond-satellite-compatible-usage-commercial) peut se draper au sol mais **ne fournit pas de bâtiments photoréalistes** ; les Google 3D Tiles sont exclus du projet.
@@ -116,3 +109,4 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 ## Déjà livré (référence)
 
 - Liens partageables (hash URL), favoris `localStorage`, alertes GTFS-RT, thème sombre, CI eslint + Playwright + osv-scanner.
+- **MapLibre GL JS** : fond vectoriel OpenFreeMap, véhicules/arrêts/tracés en sources GeoJSON WebGL (`setData`), satellite EOX, CSP `worker-src blob:`, MapLibre vendu dans `vendor/maplibre-gl/`.
