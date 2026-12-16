@@ -1,0 +1,19 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-0.5755, 44.8408],
+          [-0.5772, 44.8414],
+          [-0.579, 44.842],
+          [-0.5808, 44.8426],
+          [-0.5825, 44.8432]
+        ]
+      },
+      "properties": {}
+    }
+  ]
+}

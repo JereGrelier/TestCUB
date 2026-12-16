@@ -8,10 +8,25 @@
   const TRAM_ROUTE_TYPE = 0;
 
   const BODY = {
-    tram: { halfLen: 15, halfW: 1.15, height: 3.6 },
-    bus: { halfLen: 6.2, halfW: 1.2, height: 3.1 },
-    boat: { halfLen: 11, halfW: 3.2, height: 3.4 },
+    tram: { halfLen: 15, halfW: 1.35, height: 4.2, base: 1.0 },
+    bus: { halfLen: 6.2, halfW: 1.35, height: 3.4, base: 0.9 },
+    boat: { halfLen: 11, halfW: 3.2, height: 3.6, base: 0.5 },
   };
+
+  const MAX_ANIM_FPS = 30;
+  const MIN_FRAME_MS = 1000 / MAX_ANIM_FPS;
+
+  /** @param {string} hex @param {boolean} dim */
+  function extrusionColor(hex, dim) {
+    if (!dim) return hex || '#546e7a';
+    if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return '#b0b8c4';
+    const r = Number.parseInt(hex.slice(1, 3), 16);
+    const g = Number.parseInt(hex.slice(3, 5), 16);
+    const b = Number.parseInt(hex.slice(5, 7), 16);
+    const mix = (c) => Math.round(c * 0.38 + 255 * 0.62);
+    const toHex = (n) => n.toString(16).padStart(2, '0');
+    return `#${toHex(mix(r))}${toHex(mix(g))}${toHex(mix(b))}`;
+  }
 
   /** @type {Map<string, number[][][]>} */
   const shapeLinesCache = new Map();
@@ -199,11 +214,19 @@
    * @param {object} options
    */
   function createController(options) {
-    const { setSourceGeoJson, isActive, isReducedMotion, getAnimDurationMs } = options;
+    const {
+      setSourceGeoJson,
+      isActive,
+      isReducedMotion,
+      getAnimDurationMs,
+      isLngLatInView = () => true,
+    } = options;
 
     /** @type {Map<string, object>} */
     const states = new Map();
     let rafId = null;
+    let lastFrameAt = 0;
+    let geoDirty = true;
 
     function ensureShapeLoaded(routeId) {
       if (shapeLinesCache.has(routeId) || shapeLoadPromises.has(routeId)) return;
@@ -223,12 +246,18 @@
       }
     }
 
-    function publishGeoJson(now) {
-      if (!isActive()) {
-        setSourceGeoJson({ type: 'FeatureCollection', features: [] });
-        return;
+    function hasAnimatingStates() {
+      for (const state of states.values()) {
+        if (state.animating) return true;
       }
+      return false;
+    }
 
+  /**
+   * @returns {{ features: object[], setDataMs: number }}
+   */
+    function buildFeatures(now) {
+      const t0 = performance.now();
       /** @type {object[]} */
       const features = [];
       for (const state of states.values()) {
@@ -237,6 +266,7 @@
         let lat = state.displayLat;
         let lng = state.displayLng;
         let bearing = state.displayBearing;
+        let movedThisFrame = false;
 
         if (!isReducedMotion() && state.animating) {
           const duration = Math.max(500, state.durationMs || getAnimDurationMs());
@@ -261,13 +291,24 @@
               state.toBearing;
             bearing = lerpBearing(state.fromBearing, moveBrg ?? state.toBearing, alpha);
           }
+          if (
+            Math.abs(lat - state.displayLat) > 1e-9 ||
+            Math.abs(lng - state.displayLng) > 1e-9 ||
+            Math.abs(bearing - state.displayBearing) > 0.05
+          ) {
+            movedThisFrame = true;
+          }
           state.displayLat = lat;
           state.displayLng = lng;
           state.displayBearing = bearing;
           if (alpha >= 1) state.animating = false;
+          if (movedThisFrame) geoDirty = true;
         }
 
+        if (!isLngLatInView(lng, lat)) continue;
+
         const kind = meta.kind;
+        const body = BODY[kind] || BODY.bus;
         features.push({
           type: 'Feature',
           geometry: {
@@ -277,16 +318,34 @@
           properties: {
             routeId: meta.routeId,
             vehicleId: meta.vehicleId,
-            color: meta.color,
-            height: (BODY[kind] || BODY.bus).height,
+            color: extrusionColor(meta.color, meta.dim),
+            height: body.height,
+            base: body.base,
             dim: meta.dim ? 1 : 0,
             stopId: meta.stopId || '',
             stopStatus: meta.stopStatus || '',
           },
         });
       }
+      return { features, setDataMs: performance.now() - t0 };
+    }
 
+    function publishGeoJson(now) {
+      if (!isActive()) {
+        setSourceGeoJson({ type: 'FeatureCollection', features: [] });
+        return { setDataMs: 0, uploaded: true };
+      }
+
+      if (!geoDirty && !hasAnimatingStates()) {
+        return { setDataMs: 0, uploaded: false };
+      }
+
+      const { features, setDataMs } = buildFeatures(now);
+      const t1 = performance.now();
       setSourceGeoJson({ type: 'FeatureCollection', features });
+      const uploadMs = performance.now() - t1;
+      geoDirty = false;
+      return { setDataMs: setDataMs + uploadMs, uploaded: true };
     }
 
     function frame(now) {
@@ -298,12 +357,22 @@
         stopLoop();
         return;
       }
+      if (now - lastFrameAt < MIN_FRAME_MS) {
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+      lastFrameAt = now;
       publishGeoJson(now);
+      if (!geoDirty && !hasAnimatingStates()) {
+        stopLoop();
+        return;
+      }
       rafId = requestAnimationFrame(frame);
     }
 
     function ensureLoop() {
       if (rafId !== null || isReducedMotion() || !isActive() || document.hidden) return;
+      if (!geoDirty && !hasAnimatingStates()) return;
       rafId = requestAnimationFrame(frame);
     }
 
@@ -345,6 +414,7 @@
             animating: false,
           };
           states.set(id, state);
+          geoDirty = true;
           continue;
         }
 
@@ -355,9 +425,10 @@
         const moved =
           Math.abs(lat - state.toLat) > 1e-7 || Math.abs(lng - state.toLng) > 1e-7;
         if (!moved) {
-          if (bearing !== null) {
+          if (bearing !== null && Math.abs(bearing - state.toBearing) > 0.1) {
             state.displayBearing = bearing;
             state.toBearing = bearing;
+            geoDirty = true;
           }
           continue;
         }
@@ -381,10 +452,14 @@
           state.durationMs = getAnimDurationMs();
           state.animating = true;
         }
+        geoDirty = true;
       }
 
       for (const id of states.keys()) {
-        if (!seen.has(id)) states.delete(id);
+        if (!seen.has(id)) {
+          states.delete(id);
+          geoDirty = true;
+        }
       }
 
       publishGeoJson(now);
@@ -394,7 +469,18 @@
     function clear() {
       states.clear();
       stopLoop();
+      geoDirty = true;
       setSourceGeoJson({ type: 'FeatureCollection', features: [] });
+    }
+
+    /** Perf probe: separate JS build+upload from full rAF interval */
+    function perfTick(now) {
+      return publishGeoJson(now ?? performance.now());
+    }
+
+    function invalidateView() {
+      geoDirty = true;
+      ensureLoop();
     }
 
     function onVisibilityChange() {
@@ -408,6 +494,8 @@
       syncVehicles,
       clear,
       stopLoop,
+      perfTick,
+      invalidateView,
       footprintRing,
       interpolateOnShape,
       /** @param {object} route @param {object} vehicle */
