@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
     <link rel="preconnect" href="https://tiles.maps.eox.at" crossorigin />
     <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css?v=1" />
-    <link rel="stylesheet" href="css/style.css?v=9" />
+    <link rel="stylesheet" href="css/style.css?v=10" />
   </head>
   <body>
     <div id="alerts-banner" class="alerts-banner" role="region" aria-labelledby="alerts-title" hidden>
@@ -111,6 +111,22 @@
             <small data-i18n="stopsZoomHint">(zoom 14+)</small>
           </span>
         </label>
+        <label for="map3d-toggle" class="toggle-row">
+          <input
+            type="checkbox"
+            id="map3d-toggle"
+            aria-describedby="map3d-satellite-hint status"
+            data-i18n-attr="aria-label"
+            data-i18n="map3dAria"
+            aria-label="Activer ou désactiver la vue 3D avec bâtiments extrudés"
+          />
+          <span>
+            <span data-i18n="map3dToggle">Vue 3D (bâtiments)</span>
+            <small id="map3d-satellite-hint" class="map3d-satellite-hint" hidden data-i18n="map3dSatelliteHint">
+              Bâtiments 3D : fond plan uniquement (le satellite reste en 2D drapé)
+            </small>
+          </span>
+        </label>
       </section>
 
       <footer class="panel panel-status">
@@ -119,15 +135,15 @@
     </aside>
 
     <script src="vendor/maplibre-gl/maplibre-gl.js?v=1" defer></script>
-    <script src="js/i18n.js?v=5" defer></script>
+    <script src="js/i18n.js?v=6" defer></script>
     <script src="js/storage.js?v=5" defer></script>
-    <script src="js/url-state.js?v=5" defer></script>
+    <script src="js/url-state.js?v=6" defer></script>
     <script src="js/favorites.js?v=5" defer></script>
     <script src="js/gtfs-rt-decode.js?v=5" defer></script>
     <script src="js/alerts.js?v=5" defer></script>
     <script src="js/theme.js?v=7" defer></script>
     <script src="js/route-shapes.js?v=6" defer></script>
     <script src="js/config.example.js?v=5" defer></script>
-    <script src="js/app.js?v=9" defer></script>
+    <script src="js/app.js?v=11" defer></script>
   </body>
 </html>

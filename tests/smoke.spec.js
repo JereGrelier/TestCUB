@@ -213,6 +213,78 @@ test('fond OpenFreeMap sombre au chargement', async ({ page }) => {
   );
 });
 
+test('bascule vue 3D pitch et couches', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await gotoApp(page, '#c=44.83780,-0.57920&z=15');
+  await expect(page.locator('#map3d-toggle')).toBeVisible();
+  await page.locator('#map3d-toggle').check();
+  await page.waitForFunction(
+    () => Math.abs(globalThis.__TBM_TEST__.map().getPitch() - 55) < 2,
+    { timeout: 5000 },
+  );
+  await page.waitForFunction(() => {
+    const map = globalThis.__TBM_TEST__.map();
+    const id = globalThis.__TBM_TEST__.buildingsLayerId();
+    return map.getLayoutProperty(id, 'visibility') === 'visible';
+  });
+  await page.waitForFunction(() => /(^|[?&#])3d=1/.test(location.hash));
+  await page.locator('#map3d-toggle').uncheck();
+  await page.waitForFunction(() => globalThis.__TBM_TEST__.map().getPitch() < 1, { timeout: 5000 });
+  await page.waitForFunction(() => {
+    const map = globalThis.__TBM_TEST__.map();
+    const id = globalThis.__TBM_TEST__.buildingsLayerId();
+    return map.getLayoutProperty(id, 'visibility') === 'none';
+  });
+  expect(errors.filter((m) => /Content Security Policy/i.test(m))).toHaveLength(0);
+});
+
+test('vue 3D survit au changement de thème plan', async ({ page }) => {
+  await gotoApp(page, '#3d=1&c=44.83780,-0.57920&z=15');
+  await page.waitForFunction(
+    () => globalThis.__TBM_TEST__.map3dEnabled() && globalThis.__TBM_TEST__.map().getPitch() > 40,
+    { timeout: 8000 },
+  );
+  await page.evaluate(() => TbmTheme.apply('dark'));
+  await waitForPlanStyleDark(page, true);
+  await page.waitForFunction(() => globalThis.__TBM_TEST__.mapOverlaysReady(), { timeout: 20_000 });
+  await page.waitForFunction(() => {
+    const map = globalThis.__TBM_TEST__.map();
+    const id = globalThis.__TBM_TEST__.buildingsLayerId();
+    return map.getLayer(id) && map.getLayoutProperty(id, 'visibility') === 'visible';
+  });
+  await page.waitForFunction(
+    () => {
+      const map = globalThis.__TBM_TEST__.map();
+      const id = globalThis.__TBM_TEST__.buildingsLayerId();
+      const center = map.project(map.getCenter());
+      const box = [
+        [center.x - 160, center.y - 160],
+        [center.x + 160, center.y + 160],
+      ];
+      return map.queryRenderedFeatures(box, { layers: [id] }).length > 0;
+    },
+    { timeout: 25_000 },
+  );
+  await page.evaluate(() => TbmTheme.apply('light'));
+  await waitForPlanStyleDark(page, false);
+  await page.waitForFunction(() => globalThis.__TBM_TEST__.mapOverlaysReady(), { timeout: 20_000 });
+  await page.waitForFunction(() => {
+    const map = globalThis.__TBM_TEST__.map();
+    const id = globalThis.__TBM_TEST__.buildingsLayerId();
+    return (
+      map.getLayoutProperty(id, 'visibility') === 'visible' &&
+      map.queryRenderedFeatures(
+        [
+          [map.project(map.getCenter()).x - 120, map.project(map.getCenter()).y - 120],
+          [map.project(map.getCenter()).x + 120, map.project(map.getCenter()).y + 120],
+        ],
+        { layers: [id] },
+      ).length > 0
+    );
+  });
+});
+
 test('bascule thème plan clair / sombre', async ({ page }) => {
   await gotoApp(page);
   await waitForPlanStyleDark(page, false);
