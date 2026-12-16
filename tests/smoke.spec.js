@@ -253,6 +253,36 @@ test('vue 3D survit au changement de thème plan', async ({ page }) => {
     const id = globalThis.__TBM_TEST__.buildingsLayerId();
     return map.getLayer(id) && map.getLayoutProperty(id, 'visibility') === 'visible';
   });
+  await page.waitForFunction(
+    () => {
+      const map = globalThis.__TBM_TEST__.map();
+      const id = globalThis.__TBM_TEST__.buildingsLayerId();
+      const center = map.project(map.getCenter());
+      const box = [
+        [center.x - 160, center.y - 160],
+        [center.x + 160, center.y + 160],
+      ];
+      return map.queryRenderedFeatures(box, { layers: [id] }).length > 0;
+    },
+    { timeout: 25_000 },
+  );
+  await page.evaluate(() => TbmTheme.apply('light'));
+  await waitForPlanStyleDark(page, false);
+  await page.waitForFunction(() => globalThis.__TBM_TEST__.mapOverlaysReady(), { timeout: 20_000 });
+  await page.waitForFunction(() => {
+    const map = globalThis.__TBM_TEST__.map();
+    const id = globalThis.__TBM_TEST__.buildingsLayerId();
+    return (
+      map.getLayoutProperty(id, 'visibility') === 'visible' &&
+      map.queryRenderedFeatures(
+        [
+          [map.project(map.getCenter()).x - 120, map.project(map.getCenter()).y - 120],
+          [map.project(map.getCenter()).x + 120, map.project(map.getCenter()).y + 120],
+        ],
+        { layers: [id] },
+      ).length > 0
+    );
+  });
 });
 
 test('bascule thème plan clair / sombre', async ({ page }) => {

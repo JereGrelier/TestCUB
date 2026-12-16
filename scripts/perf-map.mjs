@@ -1,6 +1,10 @@
 /**
  * Rough map perf probe for PR comparisons (Playwright + Performance API).
  * Usage: node scripts/perf-map.mjs
+ *
+ * pan2dMsAvg / pan3dMsAvg: wall-clock ms per panBy([28,-18]) in headless Chromium
+ * (SwiftShader software WebGL), averaged over 12 pans after two rAF ticks — not
+ * device FPS; real GPUs are usually faster, software GL exaggerates fill-extrusion cost.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

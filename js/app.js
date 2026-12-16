@@ -52,7 +52,7 @@ let urlSyncPaused = false;
 
 const MAP_3D_PITCH_DEG = 55;
 const TBM_BUILDINGS_3D_LAYER = 'tbm-buildings-3d';
-const BUILDINGS_MIN_ZOOM = 14;
+const BUILDINGS_MIN_ZOOM = 15;
 
 const EMPTY_GEOJSON = { type: 'FeatureCollection', features: [] };
 const VECTOR_STYLE_LIGHT_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -154,15 +154,24 @@ function planStyleMatchesTheme() {
 function syncPlanStyleToTheme() {
   if (basemapId !== 'osm') return;
   const targetUrl = planVectorStyleUrl();
-  if (loadedVectorStyleUrl === targetUrl && mapOverlaysReady) return;
+  if (loadedVectorStyleUrl === targetUrl) {
+    if (!mapOverlaysReady && map.isStyleLoaded()) ensureMapOverlays();
+    return;
+  }
   mapOverlaysReady = false;
   loadedVectorStyleUrl = null;
   map.setStyle(targetUrl);
+  // MapLibre may omit style.load when re-applying the same style URL as the initial map.
+  map.once('idle', onMapStyleLoad);
 }
 
 function reconcilePlanStyleWithTheme() {
   if (basemapId !== 'osm' || !map.isStyleLoaded()) return;
-  if (!planStyleMatchesTheme()) syncPlanStyleToTheme();
+  if (planStyleMatchesTheme()) {
+    if (!mapOverlaysReady) ensureMapOverlays();
+    return;
+  }
+  syncPlanStyleToTheme();
 }
 
 function markVectorStyleLoaded() {
@@ -258,7 +267,6 @@ map.on('load', () => {
   ensureMapOverlays();
 });
 function onMapStyleLoad() {
-  mapOverlaysReady = false;
   markVectorStyleLoaded();
   const rebuild = () => {
     if (!map.isStyleLoaded()) {
@@ -266,6 +274,10 @@ function onMapStyleLoad() {
       return;
     }
     ensureMapOverlays();
+    if (!map.getSource('tbm-vehicles')) {
+      map.once('idle', rebuild);
+      return;
+    }
     reconcilePlanStyleWithTheme();
   };
   rebuild();
@@ -297,11 +309,17 @@ globalThis.addEventListener('tbm-theme-change', () => {
 });
 
 function buildingExtrusionColor() {
-  return planThemeForMap() === 'dark' ? '#455063' : '#d9d3cb';
+  return planThemeForMap() === 'dark' ? '#8e9db3' : '#d9d3cb';
 }
 
 function buildingExtrusionOpacity() {
-  return planThemeForMap() === 'dark' ? 0.88 : 0.82;
+  return planThemeForMap() === 'dark' ? 0.94 : 0.82;
+}
+
+function syncFlatBuildingFootprints() {
+  if (!map.getLayer('building')) return;
+  const hideFlat = map3dEnabled && basemapId === 'osm';
+  map.setLayoutProperty('building', 'visibility', hideFlat ? 'none' : 'visible');
 }
 
 function suppressNativeBuilding3d() {
@@ -310,9 +328,16 @@ function suppressNativeBuilding3d() {
   }
 }
 
-function insertBeforeIdForDataLayers() {
-  if (map.getLayer('tbm-routes-line')) return 'tbm-routes-line';
+function insertBeforeIdForBuildings3d() {
   const layers = map.getStyle()?.layers || [];
+  const buildingIdx = layers.findIndex((layer) => layer.id === 'building');
+  if (buildingIdx >= 0) {
+    for (let i = buildingIdx + 1; i < layers.length; i += 1) {
+      const candidate = layers[i];
+      if (!candidate.id.startsWith('tbm-')) return candidate.id;
+    }
+  }
+  if (map.getLayer('tbm-routes-line')) return 'tbm-routes-line';
   for (const layer of layers) {
     if (layer.type === 'symbol' && !layer.id.startsWith('tbm-')) return layer.id;
   }
@@ -374,12 +399,13 @@ function ensure3dBuildingsLayer() {
           'fill-extrusion-opacity': buildingExtrusionOpacity(),
         },
       },
-      insertBeforeIdForDataLayers(),
+      insertBeforeIdForBuildings3d(),
     );
   } else {
     map.setLayoutProperty(TBM_BUILDINGS_3D_LAYER, 'visibility', visible);
     updateBuildingExtrusionPaint();
   }
+  syncFlatBuildingFootprints();
 }
 
 function applyMap3dView({ animate = true } = {}) {
@@ -400,6 +426,7 @@ function applyMap3dView({ animate = true } = {}) {
     );
   }
 
+  syncFlatBuildingFootprints();
   syncMap3dSatelliteHint();
   syncTransitSymbolPitch();
   scheduleUrlSync();
@@ -607,6 +634,7 @@ function applyBasemap(id) {
   mapOverlaysReady = false;
   loadedVectorStyleUrl = null;
   map.setStyle(basemapStyleFor(basemapId));
+  map.once('idle', onMapStyleLoad);
   basemapControl?._syncButtons();
   syncMap3dSatelliteHint();
 }
