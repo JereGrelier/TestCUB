@@ -15,7 +15,11 @@ export default [
       'eslint.config.js',
     ],
     languageOptions: {
-      globals: { ...globals.node, ...globals.browser },
+      globals: {
+        ...globals.node,
+        ...globals.browser,
+        TbmTheme: 'readonly',
+      },
     },
   },
   {

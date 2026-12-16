@@ -73,8 +73,6 @@ const SATELLITE_STYLE = {
 
 /** @type {boolean} */
 let mapOverlaysReady = false;
-/** @type {'light'|'dark'|null} */
-let lastPlanVectorTheme = null;
 /** @type {ReturnType<typeof setTimeout>|null} */
 let refreshTimer = null;
 let refreshInFlight = false;
@@ -113,10 +111,14 @@ let pendingPopupVehicleId = null;
 /** @type {string|null} */
 let urlStopId = null;
 
+function planThemeForMap() {
+  const dataTheme = document.documentElement.dataset.theme;
+  if (dataTheme === 'dark' || dataTheme === 'light') return dataTheme;
+  return TbmTheme.getResolvedTheme();
+}
+
 function planVectorStyleUrl() {
-  return TbmTheme.getResolvedTheme() === 'dark'
-    ? VECTOR_STYLE_DARK_URL
-    : VECTOR_STYLE_LIGHT_URL;
+  return planThemeForMap() === 'dark' ? VECTOR_STYLE_DARK_URL : VECTOR_STYLE_LIGHT_URL;
 }
 
 /** @param {'osm'|'sat'} id */
@@ -124,13 +126,33 @@ function basemapStyleFor(id) {
   return id === 'sat' ? SATELLITE_STYLE : planVectorStyleUrl();
 }
 
+function openFreeMapBackgroundIsDark() {
+  try {
+    const bg = map
+      .getStyle()
+      ?.layers?.find((layer) => layer.id === 'background')?.paint?.['background-color'];
+    const compact = typeof bg === 'string' ? bg.replace(/\s/g, '') : '';
+    return compact === 'rgb(12,12,12)' || compact === '#0c0c0c' || compact === '#0c0c0cff';
+  } catch {
+    return false;
+  }
+}
+
+function planStyleMatchesTheme() {
+  const wantDark = planThemeForMap() === 'dark';
+  return wantDark === openFreeMapBackgroundIsDark();
+}
+
 function syncPlanStyleToTheme() {
   if (basemapId !== 'osm') return;
-  const theme = TbmTheme.getResolvedTheme();
-  if (theme === lastPlanVectorTheme && mapOverlaysReady) return;
-  lastPlanVectorTheme = theme;
+  if (planStyleMatchesTheme() && mapOverlaysReady) return;
   mapOverlaysReady = false;
   map.setStyle(planVectorStyleUrl());
+}
+
+function reconcilePlanStyleWithTheme() {
+  if (basemapId !== 'osm' || !map.isStyleLoaded()) return;
+  if (!planStyleMatchesTheme()) syncPlanStyleToTheme();
 }
 
 class BasemapToggleControl {
@@ -177,7 +199,6 @@ class BasemapToggleControl {
 }
 
 TbmTheme.start();
-lastPlanVectorTheme = TbmTheme.getResolvedTheme();
 
 maplibregl.setWorkerUrl('vendor/maplibre-gl/maplibre-gl-csp-worker.js?v=1');
 
@@ -211,9 +232,13 @@ let basemapControl = null;
 basemapControl = new BasemapToggleControl();
 map.addControl(basemapControl, 'bottom-right');
 
-map.on('load', () => ensureMapOverlays());
+map.on('load', () => {
+  reconcilePlanStyleWithTheme();
+  ensureMapOverlays();
+});
 map.on('style.load', () => {
   mapOverlaysReady = false;
+  reconcilePlanStyleWithTheme();
   ensureMapOverlays();
 });
 map.on('moveend', scheduleUrlSync);
@@ -427,7 +452,6 @@ function applyBasemap(id) {
   basemapId = next;
   mapOverlaysReady = false;
   map.setStyle(basemapStyleFor(basemapId));
-  if (basemapId === 'osm') lastPlanVectorTheme = TbmTheme.getResolvedTheme();
   basemapControl?._syncButtons();
 }
 
@@ -1221,6 +1245,11 @@ async function init() {
 }
 
 /** @type {any} */
-globalThis.__TBM_TEST__ = { map: () => map };
+globalThis.__TBM_TEST__ = {
+  map: () => map,
+  planVectorStyleUrl: () => planVectorStyleUrl(),
+  planThemeForMap: () => planThemeForMap(),
+  isDarkPlanStyle: () => openFreeMapBackgroundIsDark(),
+};
 
 init();

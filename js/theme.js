@@ -36,8 +36,10 @@
     const toggle = document.getElementById('theme-toggle');
     if (toggle) {
       toggle.setAttribute('aria-pressed', resolved === 'dark' ? 'true' : 'false');
-      toggle.textContent = resolved === 'dark' ? t('themeLight') : t('themeDark');
-      toggle.setAttribute('aria-label', t('themeToggleAria'));
+      const label = resolved === 'dark' ? t('themeLight') : t('themeDark');
+      toggle.textContent = resolved === 'dark' ? '☀' : '☾';
+      toggle.setAttribute('aria-label', label);
+      toggle.setAttribute('title', label);
     }
 
     global.dispatchEvent(

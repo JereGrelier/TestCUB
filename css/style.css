@@ -7,6 +7,8 @@
   --border: rgba(21, 101, 192, 0.12);
   --shadow: 0 10px 30px rgba(13, 39, 80, 0.12);
   --panel-shadow: 0 4px 14px rgba(13, 39, 80, 0.1);
+  --map-ctrl-bg: #ffffff;
+  --map-ctrl-text: #1a2332;
   --radius: 14px;
   --focus-ring: #1e88e5;
   --alert-bg: #fff8e1;
@@ -22,6 +24,8 @@ html[data-theme='dark'] {
   --border: rgba(100, 181, 246, 0.18);
   --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+  --map-ctrl-bg: #1e2838;
+  --map-ctrl-text: #e8eef7;
   --focus-ring: #90caf9;
   --alert-bg: #2a2418;
   --alert-border: #ffb300;
@@ -37,6 +41,8 @@ html[data-theme='dark'] {
     --border: rgba(100, 181, 246, 0.18);
     --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
     --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+    --map-ctrl-bg: #1e2838;
+    --map-ctrl-text: #e8eef7;
     --focus-ring: #90caf9;
     --alert-bg: #2a2418;
     --alert-border: #ffb300;
@@ -214,8 +220,10 @@ body:has(#alerts-banner:not([hidden])) #toolbar {
   width: 2.1rem;
   height: 2.1rem;
   cursor: pointer;
-  font-size: 1rem;
+  font-size: 1.05rem;
   line-height: 1;
+  padding: 0;
+  flex-shrink: 0;
 }
 
 .btn-icon:hover {
@@ -501,9 +509,6 @@ body:has(#alerts-banner:not([hidden])) #toolbar {
   margin-bottom: 0.25rem;
 }
 
-.maplibregl-ctrl-group button {
-  color: var(--text);
-}
 
 .maplibregl-ctrl-bottom-right {
   bottom: 0.85rem;
@@ -530,11 +535,18 @@ body:has(#alerts-banner:not([hidden])) #toolbar {
   font-weight: 700;
   min-width: 2.35rem;
   padding: 0 0.35rem;
+  background: var(--map-ctrl-bg);
+  color: var(--map-ctrl-text);
 }
 
 .tbm-basemap-ctrl button.is-active {
   background: var(--tbm-blue);
   color: #fff;
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group button {
+  background: var(--map-ctrl-bg);
+  color: var(--map-ctrl-text);
 }
 
 .marker-dimmed {

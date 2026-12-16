@@ -188,6 +188,40 @@ test('repli polyligne arrêts sans shape', async ({ page }) => {
   expect(vertices).toBeLessThanOrEqual(3);
 });
 
+async function waitForPlanStyleDark(page, wantDark) {
+  await page.waitForFunction(
+    (dark) => {
+      const map = globalThis.__TBM_TEST__?.map?.();
+      if (!map?.isStyleLoaded?.()) return false;
+      return globalThis.__TBM_TEST__.isDarkPlanStyle() === dark;
+    },
+    wantDark,
+    { timeout: 45_000 },
+  );
+}
+
+test('fond OpenFreeMap sombre au chargement', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('tbm-theme-preference-v1', 'dark');
+  });
+  await gotoApp(page);
+  await waitForPlanStyleDark(page, true);
+  expect(await page.evaluate(() => globalThis.__TBM_TEST__.planVectorStyleUrl())).toContain('/styles/dark');
+  await page.waitForFunction(
+    () => !!globalThis.__TBM_TEST__?.map?.().getSource?.('tbm-vehicles'),
+    { timeout: 15_000 },
+  );
+});
+
+test('bascule thème plan clair / sombre', async ({ page }) => {
+  await gotoApp(page);
+  await waitForPlanStyleDark(page, false);
+  await page.evaluate(() => TbmTheme.apply('dark'));
+  await waitForPlanStyleDark(page, true);
+  await page.evaluate(() => TbmTheme.apply('light'));
+  await waitForPlanStyleDark(page, false);
+});
+
 test('bandeau alertes', async ({ page }) => {
   await mockApis(page);
   await page.goto('/');
