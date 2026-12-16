@@ -48,7 +48,8 @@ let basemapId = 'osm';
 let urlSyncPaused = false;
 
 const EMPTY_GEOJSON = { type: 'FeatureCollection', features: [] };
-const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const VECTOR_STYLE_LIGHT_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const VECTOR_STYLE_DARK_URL = 'https://tiles.openfreemap.org/styles/dark';
 const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const TBM_DATA_ATTRIBUTION =
   'Données TBM — Bordeaux Métropole (Licence Ouverte)';
@@ -72,6 +73,8 @@ const SATELLITE_STYLE = {
 
 /** @type {boolean} */
 let mapOverlaysReady = false;
+/** @type {'light'|'dark'|null} */
+let lastPlanVectorTheme = null;
 /** @type {ReturnType<typeof setTimeout>|null} */
 let refreshTimer = null;
 let refreshInFlight = false;
@@ -110,9 +113,24 @@ let pendingPopupVehicleId = null;
 /** @type {string|null} */
 let urlStopId = null;
 
+function planVectorStyleUrl() {
+  return TbmTheme.getResolvedTheme() === 'dark'
+    ? VECTOR_STYLE_DARK_URL
+    : VECTOR_STYLE_LIGHT_URL;
+}
+
 /** @param {'osm'|'sat'} id */
 function basemapStyleFor(id) {
-  return id === 'sat' ? SATELLITE_STYLE : VECTOR_STYLE_URL;
+  return id === 'sat' ? SATELLITE_STYLE : planVectorStyleUrl();
+}
+
+function syncPlanStyleToTheme() {
+  if (basemapId !== 'osm') return;
+  const theme = TbmTheme.getResolvedTheme();
+  if (theme === lastPlanVectorTheme && mapOverlaysReady) return;
+  lastPlanVectorTheme = theme;
+  mapOverlaysReady = false;
+  map.setStyle(planVectorStyleUrl());
 }
 
 class BasemapToggleControl {
@@ -158,13 +176,16 @@ class BasemapToggleControl {
   }
 }
 
+TbmTheme.start();
+lastPlanVectorTheme = TbmTheme.getResolvedTheme();
+
 maplibregl.setWorkerUrl('vendor/maplibre-gl/maplibre-gl-csp-worker.js?v=1');
 
 const initialCenter = [CONFIG.mapCenter[1], CONFIG.mapCenter[0]];
 
 const map = new maplibregl.Map({
   container: 'map',
-  style: VECTOR_STYLE_URL,
+  style: planVectorStyleUrl(),
   center: initialCenter,
   zoom: CONFIG.mapZoom,
   attributionControl: false,
@@ -212,6 +233,10 @@ mapPopup.on('close', () => {
     urlStopId = null;
     scheduleUrlSync();
   }
+});
+
+globalThis.addEventListener('tbm-theme-change', () => {
+  syncPlanStyleToTheme();
 });
 
 function ensureMapOverlays() {
@@ -394,13 +419,15 @@ function scheduleUrlSync() {
 
 function applyBasemap(id) {
   const next = id === 'sat' ? 'sat' : 'osm';
-  if (next === basemapId && mapOverlaysReady) {
-    basemapControl?._syncButtons();
+  if (next === basemapId) {
+    if (next === 'osm') syncPlanStyleToTheme();
+    else basemapControl?._syncButtons();
     return;
   }
   basemapId = next;
   mapOverlaysReady = false;
   map.setStyle(basemapStyleFor(basemapId));
+  if (basemapId === 'osm') lastPlanVectorTheme = TbmTheme.getResolvedTheme();
   basemapControl?._syncButtons();
 }
 
@@ -1162,8 +1189,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function init() {
-  TbmTheme.start();
-
   vehiclesStatus = { kind: 'loading', message: t('loadingData') };
   renderStatus();
   startVehicleRefresh();

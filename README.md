@@ -107,7 +107,7 @@ Les arrêts peuvent aussi être obtenus via l’ODS `sv_arret_p` ; cette carte u
 - **Lien partageable** : état de la carte dans le hash URL (`f`, `hl`, `s`, `c`, `z`, `b`, `v`, `st`) + bouton « copier le lien ».
 - **Favoris** : étoile sur lignes et arrêts, panneau de raccourcis (`localStorage`, clé versionnée).
 - **Alertes trafic** : flux GTFS-RT `/gtfsfeed/alerts/bordeaux` (~60 s), bandeau accessible ; lignes concernées quand présentes dans le flux.
-- **Thème sombre** : `prefers-color-scheme` + bascule manuelle persistée ; filtre CSS léger sur la carte en mode sombre (sans changer la licence des tuiles).
+- **Thème sombre** : `prefers-color-scheme` + bascule manuelle persistée ; fond carte **OpenFreeMap Dark** (style vectoriel dédié, pas de filtre CSS sur la carte).
 
 ## Qualité (développeurs)
 

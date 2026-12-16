@@ -39,6 +39,14 @@
       toggle.textContent = resolved === 'dark' ? t('themeLight') : t('themeDark');
       toggle.setAttribute('aria-label', t('themeToggleAria'));
     }
+
+    global.dispatchEvent(
+      new CustomEvent('tbm-theme-change', { detail: { resolved, pref } }),
+    );
+  }
+
+  function getResolvedTheme() {
+    return resolvedTheme(loadPreference());
   }
 
   function cyclePreference() {
@@ -63,5 +71,5 @@
     });
   }
 
-  global.TbmTheme = { start, loadPreference, apply };
+  global.TbmTheme = { start, loadPreference, apply, getResolvedTheme };
 })(typeof window !== 'undefined' ? window : globalThis);
