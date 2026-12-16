@@ -67,6 +67,16 @@ const TBM_STRINGS = {
     `Ligne ${label}${headsign} : ${time}${realtime}`,
   departureScheduled: ' (horaire)',
   stopStatusUnknown: 'inconnu',
+  map3dToggle: 'Vue 3D (bâtiments)',
+  map3dSatelliteHint: 'Bâtiments 3D : fond plan uniquement (le satellite reste en 2D drapé)',
+  map3dAria: 'Activer ou désactiver la vue 3D avec bâtiments extrudés',
+};
+
+/** @type {Record<string, string|((...args: unknown[]) => string)>} */
+const TBM_STRINGS_EN = {
+  map3dToggle: '3D map (buildings)',
+  map3dSatelliteHint: '3D buildings: plan basemap only (satellite stays flat imagery)',
+  map3dAria: 'Toggle 3D view with extruded buildings',
 };
 
 const TBM_I18N = {
@@ -117,8 +127,16 @@ const TBM_I18N = {
  * @param {string} key
  * @param {...unknown} args
  */
+function uiLang() {
+  const raw = document.documentElement.lang || navigator.language || 'fr';
+  return String(raw).toLowerCase().startsWith('en') ? 'en' : 'fr';
+}
+
 function t(key, ...args) {
-  const val = TBM_STRINGS[key];
+  let val = TBM_STRINGS[key];
+  if (uiLang() === 'en' && key in TBM_STRINGS_EN) {
+    val = TBM_STRINGS_EN[key];
+  }
   if (typeof val === 'function') return val(...args);
   if (typeof val === 'string') return val;
   return String(key);

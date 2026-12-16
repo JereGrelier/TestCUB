@@ -15,6 +15,7 @@
    * @property {'osm'|'sat'} basemap
    * @property {boolean} vehicles
    * @property {boolean} stops
+   * @property {boolean} map3d
    */
 
   /** @returns {MapUrlState} */
@@ -29,6 +30,7 @@
       basemap: 'osm',
       vehicles: true,
       stops: true,
+      map3d: false,
     };
   }
 
@@ -71,6 +73,7 @@
     if (state.basemap === 'sat') params.set('b', 'sat');
     if (!state.vehicles) params.set('v', '0');
     if (!state.stops) params.set('st', '0');
+    if (state.map3d) params.set('3d', '1');
     const qs = params.toString();
     return qs ? `${HASH_PREFIX}${qs}` : '';
   }
@@ -105,6 +108,7 @@
     state.basemap = params.get('b') === 'sat' ? 'sat' : 'osm';
     if (params.has('v')) state.vehicles = params.get('v') !== '0';
     if (params.has('st')) state.stops = params.get('st') !== '0';
+    state.map3d = params.get('3d') === '1';
     return state;
   }
 

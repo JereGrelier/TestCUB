@@ -35,6 +35,8 @@ applyI18nDom();
 const statusEl = document.getElementById('status');
 const stopsToggle = document.getElementById('stops-toggle');
 const vehiclesToggle = document.getElementById('vehicles-toggle');
+const map3dToggle = document.getElementById('map3d-toggle');
+const map3dSatelliteHintEl = document.getElementById('map3d-satellite-hint');
 const routeSearchEl = document.getElementById('route-search');
 const routeListEl = document.getElementById('route-list');
 const routeResetEl = document.getElementById('route-reset');
@@ -45,7 +47,12 @@ const shareLinkEl = document.getElementById('share-link');
 /** @type {ReturnType<typeof TbmFavorites.load>} */
 let favoritesData = TbmFavorites.load();
 let basemapId = 'osm';
+let map3dEnabled = false;
 let urlSyncPaused = false;
+
+const MAP_3D_PITCH_DEG = 55;
+const TBM_BUILDINGS_3D_LAYER = 'tbm-buildings-3d';
+const BUILDINGS_MIN_ZOOM = 14;
 
 const EMPTY_GEOJSON = { type: 'FeatureCollection', features: [] };
 const VECTOR_STYLE_LIGHT_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -73,6 +80,8 @@ const SATELLITE_STYLE = {
 
 /** @type {boolean} */
 let mapOverlaysReady = false;
+/** @type {string|null} */
+let loadedVectorStyleUrl = null;
 /** @type {ReturnType<typeof setTimeout>|null} */
 let refreshTimer = null;
 let refreshInFlight = false;
@@ -139,20 +148,26 @@ function openFreeMapBackgroundIsDark() {
 }
 
 function planStyleMatchesTheme() {
-  const wantDark = planThemeForMap() === 'dark';
-  return wantDark === openFreeMapBackgroundIsDark();
+  return basemapId === 'osm' && loadedVectorStyleUrl === planVectorStyleUrl();
 }
 
 function syncPlanStyleToTheme() {
   if (basemapId !== 'osm') return;
-  if (planStyleMatchesTheme() && mapOverlaysReady) return;
+  const targetUrl = planVectorStyleUrl();
+  if (loadedVectorStyleUrl === targetUrl && mapOverlaysReady) return;
   mapOverlaysReady = false;
-  map.setStyle(planVectorStyleUrl());
+  loadedVectorStyleUrl = null;
+  map.setStyle(targetUrl);
 }
 
 function reconcilePlanStyleWithTheme() {
   if (basemapId !== 'osm' || !map.isStyleLoaded()) return;
   if (!planStyleMatchesTheme()) syncPlanStyleToTheme();
+}
+
+function markVectorStyleLoaded() {
+  if (basemapId === 'osm') loadedVectorStyleUrl = planVectorStyleUrl();
+  else loadedVectorStyleUrl = null;
 }
 
 class BasemapToggleControl {
@@ -209,6 +224,8 @@ const map = new maplibregl.Map({
   style: planVectorStyleUrl(),
   center: initialCenter,
   zoom: CONFIG.mapZoom,
+  pitch: 0,
+  maxPitch: 60,
   attributionControl: false,
   maxZoom: 19,
 });
@@ -226,21 +243,35 @@ map.addControl(
   }),
   'bottom-left',
 );
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+map.addControl(
+  new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }),
+  'bottom-right',
+);
 /** @type {BasemapToggleControl|null} */
 let basemapControl = null;
 basemapControl = new BasemapToggleControl();
 map.addControl(basemapControl, 'bottom-right');
 
 map.on('load', () => {
+  markVectorStyleLoaded();
   reconcilePlanStyleWithTheme();
   ensureMapOverlays();
 });
-map.on('style.load', () => {
+function onMapStyleLoad() {
   mapOverlaysReady = false;
-  reconcilePlanStyleWithTheme();
-  ensureMapOverlays();
-});
+  markVectorStyleLoaded();
+  const rebuild = () => {
+    if (!map.isStyleLoaded()) {
+      map.once('idle', rebuild);
+      return;
+    }
+    ensureMapOverlays();
+    reconcilePlanStyleWithTheme();
+  };
+  rebuild();
+}
+
+map.on('style.load', onMapStyleLoad);
 map.on('moveend', scheduleUrlSync);
 map.on('zoomend', () => {
   renderStops();
@@ -262,11 +293,128 @@ mapPopup.on('close', () => {
 
 globalThis.addEventListener('tbm-theme-change', () => {
   syncPlanStyleToTheme();
+  updateBuildingExtrusionPaint();
 });
+
+function buildingExtrusionColor() {
+  return planThemeForMap() === 'dark' ? '#455063' : '#d9d3cb';
+}
+
+function buildingExtrusionOpacity() {
+  return planThemeForMap() === 'dark' ? 0.88 : 0.82;
+}
+
+function suppressNativeBuilding3d() {
+  if (map.getLayer('building-3d')) {
+    map.setLayoutProperty('building-3d', 'visibility', 'none');
+  }
+}
+
+function insertBeforeIdForDataLayers() {
+  if (map.getLayer('tbm-routes-line')) return 'tbm-routes-line';
+  const layers = map.getStyle()?.layers || [];
+  for (const layer of layers) {
+    if (layer.type === 'symbol' && !layer.id.startsWith('tbm-')) return layer.id;
+  }
+  return undefined;
+}
+
+function map3dBuildingsVisible() {
+  return map3dEnabled && basemapId === 'osm' && map.getLayer(TBM_BUILDINGS_3D_LAYER);
+}
+
+function updateBuildingExtrusionPaint() {
+  if (!map.getLayer(TBM_BUILDINGS_3D_LAYER)) return;
+  map.setPaintProperty(TBM_BUILDINGS_3D_LAYER, 'fill-extrusion-color', buildingExtrusionColor());
+  map.setPaintProperty(TBM_BUILDINGS_3D_LAYER, 'fill-extrusion-opacity', buildingExtrusionOpacity());
+}
+
+function syncMap3dSatelliteHint() {
+  if (!map3dSatelliteHintEl) return;
+  const show = map3dEnabled && basemapId === 'sat';
+  map3dSatelliteHintEl.hidden = !show;
+}
+
+function syncTransitSymbolPitch() {
+  const elevated = map3dBuildingsVisible();
+  const pitchAlign = elevated ? 'viewport' : 'map';
+  for (const layerId of ['tbm-vehicles-heading', 'tbm-vehicles-label']) {
+    if (map.getLayer(layerId)) {
+      map.setLayoutProperty(layerId, 'text-pitch-alignment', pitchAlign);
+    }
+  }
+  if (map.getLayer('tbm-stops-circle')) {
+    map.setPaintProperty('tbm-stops-circle', 'circle-pitch-alignment', pitchAlign);
+  }
+  if (map.getLayer('tbm-routes-line')) {
+    map.setPaintProperty('tbm-routes-line', 'line-opacity', elevated ? 0.95 : 0.85);
+  }
+}
+
+function ensure3dBuildingsLayer() {
+  if (basemapId !== 'osm' || !map.getSource('openmaptiles')) return;
+
+  suppressNativeBuilding3d();
+
+  const visible = map3dEnabled ? 'visible' : 'none';
+  if (!map.getLayer(TBM_BUILDINGS_3D_LAYER)) {
+    map.addLayer(
+      {
+        id: TBM_BUILDINGS_3D_LAYER,
+        type: 'fill-extrusion',
+        source: 'openmaptiles',
+        'source-layer': 'building',
+        minzoom: BUILDINGS_MIN_ZOOM,
+        filter: ['all', ['!', ['has', 'hide_3d']], ['>', ['coalesce', ['get', 'render_height'], 0], 0]],
+        layout: { visibility: visible },
+        paint: {
+          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 0],
+          'fill-extrusion-color': buildingExtrusionColor(),
+          'fill-extrusion-opacity': buildingExtrusionOpacity(),
+        },
+      },
+      insertBeforeIdForDataLayers(),
+    );
+  } else {
+    map.setLayoutProperty(TBM_BUILDINGS_3D_LAYER, 'visibility', visible);
+    updateBuildingExtrusionPaint();
+  }
+}
+
+function applyMap3dView({ animate = true } = {}) {
+  if (map3dToggle) map3dToggle.checked = map3dEnabled;
+
+  const targetPitch = map3dEnabled && basemapId === 'osm' ? MAP_3D_PITCH_DEG : 0;
+  if (animate) {
+    map.easeTo({ pitch: targetPitch, duration: 500 });
+  } else {
+    map.setPitch(targetPitch);
+  }
+
+  if (map.getLayer(TBM_BUILDINGS_3D_LAYER)) {
+    map.setLayoutProperty(
+      TBM_BUILDINGS_3D_LAYER,
+      'visibility',
+      map3dEnabled && basemapId === 'osm' ? 'visible' : 'none',
+    );
+  }
+
+  syncMap3dSatelliteHint();
+  syncTransitSymbolPitch();
+  scheduleUrlSync();
+}
+
+function setMap3dEnabled(next, options = {}) {
+  map3dEnabled = Boolean(next);
+  applyMap3dView(options);
+}
 
 function ensureMapOverlays() {
   if (!map.isStyleLoaded()) return;
-  if (!map.getSource('tbm-routes')) {
+  ensure3dBuildingsLayer();
+  const needsDataLayers = !map.getSource('tbm-routes');
+  if (needsDataLayers) {
     map.addSource('tbm-routes', { type: 'geojson', data: EMPTY_GEOJSON });
     map.addSource('tbm-stops', { type: 'geojson', data: EMPTY_GEOJSON });
     map.addSource('tbm-vehicles', { type: 'geojson', data: EMPTY_GEOJSON });
@@ -294,6 +442,7 @@ function ensureMapOverlays() {
         'circle-stroke-width': 2,
         'circle-stroke-color': '#ffffff',
         'circle-opacity': ['case', ['==', ['get', 'dim'], 1], 0.22, 1],
+        'circle-pitch-alignment': 'map',
       },
     });
 
@@ -306,6 +455,7 @@ function ensureMapOverlays() {
         'text-size': 10,
         'text-rotate': ['coalesce', ['get', 'bearing'], 0],
         'text-rotation-alignment': 'map',
+        'text-pitch-alignment': 'map',
         'text-allow-overlap': true,
         'text-ignore-placement': true,
         'text-offset': [0, 1.15],
@@ -331,6 +481,7 @@ function ensureMapOverlays() {
         'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
         'text-allow-overlap': true,
         'text-ignore-placement': true,
+        'text-pitch-alignment': 'map',
       },
       paint: {
         'text-color': ['coalesce', ['get', 'textColor'], '#ffffff'],
@@ -373,6 +524,8 @@ function ensureMapOverlays() {
 
   mapOverlaysReady = true;
   basemapControl?._syncButtons();
+  applyMap3dView({ animate: false });
+  syncTransitSymbolPitch();
 
   renderRoutePolylines();
   renderStops();
@@ -430,6 +583,7 @@ function collectUrlState() {
     basemap: basemapId === 'sat' ? 'sat' : 'osm',
     vehicles: vehiclesToggle.checked,
     stops: stopsToggle.checked,
+    map3d: map3dEnabled,
   };
 }
 
@@ -451,8 +605,10 @@ function applyBasemap(id) {
   }
   basemapId = next;
   mapOverlaysReady = false;
+  loadedVectorStyleUrl = null;
   map.setStyle(basemapStyleFor(basemapId));
   basemapControl?._syncButtons();
+  syncMap3dSatelliteHint();
 }
 
 function applyUrlState(state) {
@@ -462,12 +618,14 @@ function applyUrlState(state) {
 
   vehiclesToggle.checked = state.vehicles;
   stopsToggle.checked = state.stops;
+  map3dEnabled = state.map3d;
 
   applyBasemap(state.basemap);
 
   if (Number.isFinite(state.lat) && Number.isFinite(state.lng) && Number.isFinite(state.zoom)) {
     map.jumpTo({ center: [state.lng, state.lat], zoom: state.zoom });
   }
+  applyMap3dView({ animate: false });
 
   highlightedRouteIds.clear();
   for (const id of state.highlightRoutes) highlightedRouteIds.add(id);
@@ -1186,6 +1344,9 @@ highlightClearEl.addEventListener('click', clearHighlight);
 
 stopsToggle.addEventListener('change', renderStops);
 vehiclesToggle.addEventListener('change', () => renderVehicles(lastVehiclePositions));
+map3dToggle?.addEventListener('change', () => {
+  setMap3dEnabled(map3dToggle.checked);
+});
 
 shareLinkEl?.addEventListener('click', async () => {
   try {
@@ -1250,6 +1411,11 @@ globalThis.__TBM_TEST__ = {
   planVectorStyleUrl: () => planVectorStyleUrl(),
   planThemeForMap: () => planThemeForMap(),
   isDarkPlanStyle: () => openFreeMapBackgroundIsDark(),
+  mapOverlaysReady: () => mapOverlaysReady,
+  map3dEnabled: () => map3dEnabled,
+  setMap3dEnabled: (on) => setMap3dEnabled(on),
+  buildingsLayerId: () => TBM_BUILDINGS_3D_LAYER,
+  rebuildMapOverlays: () => ensureMapOverlays(),
 };
 
 init();

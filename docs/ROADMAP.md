@@ -60,9 +60,7 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 - **Contexte :** enrichir la carte (bâtiments extrudés, inclinaison/rotation, relief optionnel, véhicules 3D animés). Ordre recommandé : (1) [formes d’itinéraires réelles](#formes-ditinéraires-réelles-shapes-gtfs) si besoin de géométrie encore plus fine ; (2) bâtiments 3D et pitch ; (3) [véhicules 3D animés](#animation-des-véhicules-le-long-des-shapes) le long des shapes. La base **MapLibre GL** est en place (tuiles OpenFreeMap, couches GeoJSON WebGL).
 - **Effort :** variable selon le niveau (estimations ci-dessous) ; l’ensemble 1→4 est **très élevé** (plusieurs mois-homme cumulés, hors maintenance continue).
 
-- **Niveau 1 — Bâtiments 3D et pitch/rotation**
-  - `fill-extrusion` MapLibre alimenté par les tuiles vectorielles : hauteurs OpenStreetMap via schéma OpenMapTiles (`render_height`, `render_min_height`) et fournisseurs gratuits (ex. OpenFreeMap), ou hauteurs **IGN BD TOPO** ([Licence Ouverte Etalab](https://www.etalab.gouv.fr/licence-ouverte-open-licence)) pour une meilleure fidélité sur le bâti bordelais.
-  - **Effort (estimation) :** moyen — environ 2–4 semaines-homme selon source des hauteurs et finition du style. **Meilleur rapport effort / impact.**
+- ~~**Niveau 1 — Bâtiments 3D et pitch/rotation**~~ **livré** : bascule « Vue 3D » (2D par défaut, pitch ~55°, boussole MapLibre, choix dans le hash `3d=1`), couche `fill-extrusion` sur tuiles OpenFreeMap (`render_height` / `render_min_height`, minzoom 14), couleurs adaptées clair/sombre, survie aux `setStyle` (thème + plan/satellite). **Satellite :** pas de bâtiments vectoriels — le toggle 3D conserve l’inclinaison mais masque les extrusions (message UI). Piste ultérieure : hauteurs **IGN BD TOPO** pour le bâti bordelais.
 
 - **Niveau 2 — Relief (terrain)**
   - Tuiles d’élévation libres (DEM) : `hillshade` ou terrain MapLibre.
@@ -109,4 +107,4 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 ## Déjà livré (référence)
 
 - Liens partageables (hash URL), favoris `localStorage`, alertes GTFS-RT, thème sombre, CI eslint + Playwright + osv-scanner.
-- **MapLibre GL JS** : fond vectoriel OpenFreeMap, véhicules/arrêts/tracés en sources GeoJSON WebGL (`setData`), satellite EOX, CSP `worker-src blob:`, MapLibre vendu dans `vendor/maplibre-gl/`.
+- **MapLibre GL JS** : fond vectoriel OpenFreeMap, véhicules/arrêts/tracés en sources GeoJSON WebGL (`setData`), satellite EOX, **vue 3D** (bâtiments extrudés, pitch), CSP `worker-src blob:`, MapLibre vendu dans `vendor/maplibre-gl/`.

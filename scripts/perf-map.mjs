@@ -85,20 +85,36 @@ async function runProbe() {
       setDataTimes.push(performance.now() - t0);
     }
 
-    let panTotal = 0;
-    const panSamples = 12;
-    for (let i = 0; i < panSamples; i += 1) {
-      const t0 = performance.now();
-      map.panBy([28, -18], { duration: 0 });
+    async function panBench(pitch) {
+      map.setPitch(pitch);
+      map.triggerRepaint();
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      panTotal += performance.now() - t0;
+      let total = 0;
+      const samples = 12;
+      for (let i = 0; i < samples; i += 1) {
+        const t0 = performance.now();
+        map.panBy([28, -18], { duration: 0 });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        total += performance.now() - t0;
+      }
+      return total / samples;
     }
+
+    await globalThis.__TBM_TEST__.setMap3dEnabled(false);
+    map.jumpTo({ center: [-0.58, 44.84], zoom: 15, pitch: 0 });
+    const pan2dMsAvg = await panBench(0);
+
+    await globalThis.__TBM_TEST__.setMap3dEnabled(true);
+    await new Promise((r) => setTimeout(r, 700));
+    const pan3dMsAvg = await panBench(map.getPitch());
 
     return {
       vehicleCount,
       setDataMsAvg: setDataTimes.reduce((a, b) => a + b, 0) / setDataTimes.length,
       setDataMsMax: Math.max(...setDataTimes),
-      panFrameMsAvg: panTotal / panSamples,
+      pan2dMsAvg,
+      pan3dMsAvg,
+      pan3dPitch: map.getPitch(),
     };
   });
 

@@ -551,6 +551,13 @@ body:has(#alerts-banner:not([hidden])) #toolbar {
   color: #fff;
 }
 
+.map3d-satellite-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin-top: 2px;
+}
+
 .tbm-basemap-ctrl button:not(.is-active) {
   color: var(--map-ctrl-text);
 }

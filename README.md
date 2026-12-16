@@ -102,9 +102,10 @@ Les arrêts peuvent aussi être obtenus via l’ODS `sv_arret_p` ; cette carte u
 - **Surlignage** : clic sur un arrêt ou véhicule surligne la/les ligne(s) associée(s), trace la géométrie GTFS simplifiée (`data/shapes/`) ou, à défaut, une polyligne arrêt-à-arrêt ; effacer via le fond de carte ou le bouton dédié.
 - **Prochains passages** : chargés à l’ouverture du popup d’arrêt (API Mecatran `realtime/stop`).
 - **Véhicules** : symboles WebGL (pastilles + libellé de ligne, bus / tram) ; statuts traduits en français (`js/i18n.js`).
-- **Fonds de carte** : OpenFreeMap (style Liberty) par défaut ; satellite EOxCloudless 2020 (EOX, CC BY-NC-SA 4.0, non commercial) en option via Plan / Sat en bas à droite.
-- **Contrôles carte** : zoom MapLibre et bascule plan/satellite en bas à droite (hors du panneau latéral).
-- **Lien partageable** : état de la carte dans le hash URL (`f`, `hl`, `s`, `c`, `z`, `b`, `v`, `st`) + bouton « copier le lien ».
+- **Fonds de carte** : OpenFreeMap (Liberty / Dark selon le thème) par défaut ; satellite EOxCloudless 2020 (EOX, CC BY-NC-SA 4.0, non commercial) en option via Plan / Sat en bas à droite.
+- **Vue 3D** : case « Vue 3D (bâtiments) » — inclinaison ~55°, bâtiments OSM extrudés depuis les tuiles OpenFreeMap (minzoom 14, `render_height`), boussole / reset nord en bas à droite, pitch tactile (deux doigts) et rotation (clic droit). **2D par défaut.** En mode satellite, les extrusions sont désactivées (imagerie seule, inclinaison possible) ; bâtiments 3D uniquement sur le fond plan.
+- **Contrôles carte** : zoom, boussole et bascule plan/satellite en bas à droite (hors du panneau latéral).
+- **Lien partageable** : état de la carte dans le hash URL (`f`, `hl`, `s`, `c`, `z`, `b`, `v`, `st`, `3d`) + bouton « copier le lien ».
 - **Favoris** : étoile sur lignes et arrêts, panneau de raccourcis (`localStorage`, clé versionnée).
 - **Alertes trafic** : flux GTFS-RT `/gtfsfeed/alerts/bordeaux` (~60 s), bandeau accessible ; lignes concernées quand présentes dans le flux.
 - **Thème sombre** : `prefers-color-scheme` + bascule manuelle persistée ; fond carte **OpenFreeMap Dark** (style vectoriel dédié, pas de filtre CSS sur la carte).
