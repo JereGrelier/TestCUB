@@ -48,10 +48,10 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 
 ## Long terme
 
-### Animation des véhicules le long des shapes
+### Animation des véhicules le long des shapes (vue 2D globale)
 
-- **Contexte :** interpolation entre positions successives sur la géométrie réelle (cf. [SL Live Map](https://github.com/gunnarr/sl-map-open-source)) ou visualisation 3D ([gtfs-box](https://github.com/nagix/gtfs-box)). Pour la variante 3D (modèles tram/bus), voir [Carte en 3D](#carte-en-3d) — après les shapes et la migration MapLibre.
-- **Effort :** élevé.
+- **Contexte :** interpolation 2D sur toute la carte (pas seulement en vue 3D) — cf. [SL Live Map](https://github.com/gunnarr/sl-map-open-source). La variante **3D extrudée** en vue inclinée est livrée (voir [Carte en 3D](#carte-en-3d) niveau 3).
+- **Effort :** moyen à élevé pour le 2D animé.
 - **Prérequis :** shapes GeoJSON ; boucle d’animation performante.
 - **Risques :** dérive si le flux saute des updates ; coût CPU.
 
@@ -67,10 +67,8 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
   - **Effort (estimation) :** faible à moyen — quelques jours à ~1 semaine-homme.
   - **Valeur :** faible sur Bordeaux Métropole (plateau très plat, sauf coteaux rive droite) — **optionnel**.
 
-- **Niveau 3 — Véhicules 3D animés**
-  - Modèles tram et bus orientés par bearing, interpolés sur les shapes ; couche personnalisée **deck.gl** ou **three.js** dans MapLibre.
-  - Références : [gtfs-box](https://github.com/nagix/gtfs-box), [Mini Tokyo 3D](https://github.com/nagix/mini-tokyo-3d).
-  - **Effort (estimation) :** très élevé — environ 4–10 semaines-homme selon qualité des modèles, lissage et perfs mobile. **Partie la plus lourde** ; nécessite shapes + interpolation fiable (cf. animation 2D/3D ci-dessus).
+- ~~**Niveau 3 — Véhicules 3D animés**~~ **livré (MVP)** : en vue 3D uniquement, empreintes **fill-extrusion** (tram / bus / navette fluviale selon `route_type`), couleur de ligne, orientation bearing (ou dérivée du mouvement / tangent shape), interpolation entre snapshots GTFS-RT (`requestAnimationFrame`, pause onglet masqué, respect `prefers-reduced-motion`). Snap le long des shapes quand chargées (`js/route-shapes.js`). Couche 2D inchangée par défaut. Choix technique : pas de three.js/deck.gl (bundle + CSP) — voir README.
+- **Niveau 3 bis — Modèles mesh ou animation 2D le long des shapes (vue plan)** : three.js/deck.gl ou interpolation 2D sur toute la carte ; effort encore **élevé**.
 
 - **Prérequis :** shapes + pipeline GTFS-RT alignés ; stratégie de repli 2D (détection WebGL / pitch désactivé).
 - **Risques / limites :**
@@ -107,4 +105,4 @@ Carte statique temps réel pour TBM (Bordeaux Métropole). Ce document décrit l
 ## Déjà livré (référence)
 
 - Liens partageables (hash URL), favoris `localStorage`, alertes GTFS-RT, thème sombre, CI eslint + Playwright + osv-scanner.
-- **MapLibre GL JS** : fond vectoriel OpenFreeMap, véhicules/arrêts/tracés en sources GeoJSON WebGL (`setData`), satellite EOX, **vue 3D** (bâtiments extrudés, pitch), CSP `worker-src blob:`, MapLibre vendu dans `vendor/maplibre-gl/`.
+- **MapLibre GL JS** : fond vectoriel OpenFreeMap, véhicules/arrêts/tracés en sources GeoJSON WebGL (`setData`), satellite EOX, **vue 3D** (bâtiments extrudés, pitch, **véhicules 3D animés**), CSP `worker-src blob:`, MapLibre vendu dans `vendor/maplibre-gl/`.

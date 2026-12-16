@@ -22,7 +22,6 @@ const CONFIG = {
 };
 
 const API_BASE = 'https://bdx.mecatran.com/utw/ws';
-const TRAM_ROUTE_TYPE = 0;
 const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;
 const DEFAULT_ROUTE_COLOR = '#1565c0';
 const DEFAULT_ROUTE_TEXT_COLOR = '#ffffff';
@@ -52,7 +51,10 @@ let urlSyncPaused = false;
 
 const MAP_3D_PITCH_DEG = 55;
 const TBM_BUILDINGS_3D_LAYER = 'tbm-buildings-3d';
+const TBM_VEHICLES_3D_LAYER = 'tbm-vehicles-3d';
 const BUILDINGS_MIN_ZOOM = 15;
+const reducedMotionMq =
+  typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
 const EMPTY_GEOJSON = { type: 'FeatureCollection', features: [] };
 const VECTOR_STYLE_LIGHT_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -239,6 +241,99 @@ const map = new maplibregl.Map({
   maxZoom: 19,
 });
 
+function vehicles3dLayerActive() {
+  return map3dEnabled && vehiclesToggle.checked;
+}
+
+function vehicleLngLatInMapView(lng, lat) {
+  const bounds = map.getBounds();
+  const pad = 0.0025;
+  return (
+    lng >= bounds.getWest() - pad &&
+    lng <= bounds.getEast() + pad &&
+    lat >= bounds.getSouth() - pad &&
+    lat <= bounds.getNorth() + pad
+  );
+}
+
+const vehicle3dController = TbmVehicles3d.createController({
+  setSourceGeoJson: (data) => setSourceGeoJson('tbm-vehicles-3d', data),
+  isActive: () => vehicles3dLayerActive() && mapOverlaysReady,
+  isReducedMotion: () => reducedMotionMq?.matches === true,
+  getAnimDurationMs: () => CONFIG.vehicleRefreshMs,
+  isLngLatInView: (lng, lat) => vehicleLngLatInMapView(lng, lat),
+});
+
+function stackVehicles3dLayer() {
+  if (!map.getLayer(TBM_VEHICLES_3D_LAYER)) return;
+  const beforeId = map.getLayer('tbm-vehicles-heading')
+    ? 'tbm-vehicles-heading'
+    : map.getLayer('tbm-stops-circle')
+      ? 'tbm-stops-circle'
+      : undefined;
+  try {
+    map.moveLayer(TBM_VEHICLES_3D_LAYER, beforeId);
+  } catch {
+    /* style rebuilding */
+  }
+}
+
+let vehicles3dInteractionsBound = false;
+
+function ensureVehicles3dLayer() {
+  if (!map.getSource('tbm-vehicles-3d')) {
+    map.addSource('tbm-vehicles-3d', { type: 'geojson', data: EMPTY_GEOJSON });
+  }
+  if (!map.getLayer(TBM_VEHICLES_3D_LAYER)) {
+    map.addLayer({
+      id: TBM_VEHICLES_3D_LAYER,
+      type: 'fill-extrusion',
+      source: 'tbm-vehicles-3d',
+      minzoom: 13,
+      layout: { visibility: 'none' },
+      paint: {
+        'fill-extrusion-color': ['coalesce', ['get', 'color'], DEFAULT_ROUTE_COLOR],
+        'fill-extrusion-height': ['coalesce', ['get', 'height'], 3.4],
+        'fill-extrusion-base': ['coalesce', ['get', 'base'], 0.9],
+        // MapLibre 4.7 fill-extrusion-opacity rejects data expressions; dim via feature color.
+        'fill-extrusion-opacity': 0.96,
+      },
+    });
+    stackVehicles3dLayer();
+  }
+  if (!vehicles3dInteractionsBound) {
+    vehicles3dInteractionsBound = true;
+    map.on('mouseenter', TBM_VEHICLES_3D_LAYER, () => {
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', TBM_VEHICLES_3D_LAYER, () => {
+      map.getCanvas().style.cursor = '';
+    });
+    map.on('click', TBM_VEHICLES_3D_LAYER, (event) => {
+      event.originalEvent?.stopPropagation();
+      const feature = event.features?.[0];
+      if (!feature) return;
+      const props = feature.properties || {};
+      const routeId = props.routeId || '';
+      onMarkerActivate(routeId ? [routeId] : [], event.originalEvent, null, props.vehicleId || null);
+    });
+  }
+}
+
+function syncVehicleLayerVisibility() {
+  const show3d = vehicles3dLayerActive();
+  for (const layerId of ['tbm-vehicles-heading', 'tbm-vehicles-label']) {
+    if (map.getLayer(layerId)) {
+      map.setLayoutProperty(layerId, 'visibility', show3d ? 'none' : 'visible');
+    }
+  }
+  if (map.getLayer(TBM_VEHICLES_3D_LAYER)) {
+    map.setLayoutProperty(TBM_VEHICLES_3D_LAYER, 'visibility', show3d ? 'visible' : 'none');
+  }
+  if (!show3d) vehicle3dController.clear();
+  else renderVehicles(lastVehiclePositions);
+}
+
 const mapPopup = new maplibregl.Popup({
   closeButton: true,
   maxWidth: '300px',
@@ -268,13 +363,14 @@ map.on('load', () => {
 });
 function onMapStyleLoad() {
   markVectorStyleLoaded();
+  vehicles3dInteractionsBound = false;
   const rebuild = () => {
     if (!map.isStyleLoaded()) {
       map.once('idle', rebuild);
       return;
     }
     ensureMapOverlays();
-    if (!map.getSource('tbm-vehicles')) {
+    if (!map.getSource('tbm-vehicles') || !map.getLayer(TBM_VEHICLES_3D_LAYER)) {
       map.once('idle', rebuild);
       return;
     }
@@ -284,10 +380,14 @@ function onMapStyleLoad() {
 }
 
 map.on('style.load', onMapStyleLoad);
-map.on('moveend', scheduleUrlSync);
+map.on('moveend', () => {
+  scheduleUrlSync();
+  if (vehicles3dLayerActive()) vehicle3dController.invalidateView();
+});
 map.on('zoomend', () => {
   renderStops();
   scheduleUrlSync();
+  if (vehicles3dLayerActive()) vehicle3dController.invalidateView();
 });
 map.on('click', (event) => {
   const hits = map.queryRenderedFeatures(event.point, {
@@ -410,6 +510,7 @@ function ensure3dBuildingsLayer() {
 
 function applyMap3dView({ animate = true } = {}) {
   if (map3dToggle) map3dToggle.checked = map3dEnabled;
+  syncVehicleLayerVisibility();
 
   const targetPitch = map3dEnabled && basemapId === 'osm' ? MAP_3D_PITCH_DEG : 0;
   if (animate) {
@@ -445,7 +546,6 @@ function ensureMapOverlays() {
     map.addSource('tbm-routes', { type: 'geojson', data: EMPTY_GEOJSON });
     map.addSource('tbm-stops', { type: 'geojson', data: EMPTY_GEOJSON });
     map.addSource('tbm-vehicles', { type: 'geojson', data: EMPTY_GEOJSON });
-
     map.addLayer({
       id: 'tbm-routes-line',
       type: 'line',
@@ -549,10 +649,13 @@ function ensureMapOverlays() {
     });
   }
 
+  ensureVehicles3dLayer();
   mapOverlaysReady = true;
   basemapControl?._syncButtons();
+  stackVehicles3dLayer();
   applyMap3dView({ animate: false });
   syncTransitSymbolPitch();
+  syncVehicleLayerVisibility();
 
   renderRoutePolylines();
   renderStops();
@@ -672,14 +775,6 @@ function applyUrlState(state) {
   renderStatus();
   urlSyncPaused = false;
   scheduleUrlSync();
-}
-
-function isTramVehicle(vehicle) {
-  if (typeof vehicle.vehicleId === 'string' && vehicle.vehicleId.startsWith('ineo-tram:')) {
-    return true;
-  }
-  const route = routesById.get(vehicle.routeId);
-  return route?.type === TRAM_ROUTE_TYPE;
 }
 
 function matchesRouteFilter(routeId) {
@@ -1168,6 +1263,7 @@ function renderVehicles(positions) {
 
   if (!vehiclesToggle.checked) {
     setSourceGeoJson('tbm-vehicles', EMPTY_GEOJSON);
+    vehicle3dController.clear();
     const timeLabel = lastVehicleFetchAt ? formatTime(lastVehicleFetchAt) : '—';
     vehiclesStatus = { kind: 'ok', message: t('vehiclesHidden', timeLabel) };
     renderStatus();
@@ -1175,8 +1271,11 @@ function renderVehicles(positions) {
     return;
   }
 
+  const show3d = vehicles3dLayerActive();
   /** @type {object[]} */
   const features = [];
+  /** @type {object[]} */
+  const animItems = [];
   let rendered = 0;
   /** @type {object|null} */
   let popupVehicle = null;
@@ -1188,29 +1287,40 @@ function renderVehicles(positions) {
     const dimmed = isDimmed(vehicle.routeId);
     const routeId = vehicle.routeId || '';
     const bearing = Number.isFinite(vehicle.bearing) ? vehicle.bearing : 0;
-    const kind = isTramVehicle(vehicle) ? 'tram' : 'bus';
+    const route = routesById.get(routeId);
+    const kind = vehicle3dController.resolveKind(route, vehicle);
 
-    features.push({
-      type: 'Feature',
-      geometry: {
-        type: 'Point',
-        coordinates: [vehicle.longitude, vehicle.latitude],
-      },
-      properties: {
-        routeId,
-        vehicleId: vehicle.vehicleId ?? '',
-        label: routeLabel(routeId),
-        color: routeColor(routeId),
-        textColor: routeTextColor(routeId),
-        bearing,
-        kind,
-        dim: dimmed ? 1 : 0,
-        latitude: vehicle.latitude,
-        longitude: vehicle.longitude,
-        stopId: vehicle.stopId ?? '',
-        stopStatus: vehicle.stopStatus ?? '',
-      },
-    });
+    const meta = {
+      routeId,
+      vehicleId: vehicle.vehicleId ?? '',
+      label: routeLabel(routeId),
+      color: routeColor(routeId),
+      textColor: routeTextColor(routeId),
+      kind,
+      dim: dimmed,
+      stopId: vehicle.stopId ?? '',
+      stopStatus: vehicle.stopStatus ?? '',
+    };
+
+    animItems.push({ vehicle, meta });
+
+    if (!show3d) {
+      features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [vehicle.longitude, vehicle.latitude],
+        },
+        properties: {
+          ...meta,
+          bearing,
+          kind,
+          dim: dimmed ? 1 : 0,
+          latitude: vehicle.latitude,
+          longitude: vehicle.longitude,
+        },
+      });
+    }
 
     if (pendingPopupVehicleId && vehicle.vehicleId === pendingPopupVehicleId) {
       popupVehicle = vehicle;
@@ -1218,7 +1328,13 @@ function renderVehicles(positions) {
     rendered += 1;
   }
 
-  setSourceGeoJson('tbm-vehicles', { type: 'FeatureCollection', features });
+  if (show3d) {
+    setSourceGeoJson('tbm-vehicles', EMPTY_GEOJSON);
+    vehicle3dController.syncVehicles(animItems);
+  } else {
+    vehicle3dController.clear();
+    setSourceGeoJson('tbm-vehicles', { type: 'FeatureCollection', features });
+  }
 
   if (popupVehicle) {
     mapPopup.setDOMContent(vehiclePopup(popupVehicle));
@@ -1443,6 +1559,11 @@ globalThis.__TBM_TEST__ = {
   map3dEnabled: () => map3dEnabled,
   setMap3dEnabled: (on) => setMap3dEnabled(on),
   buildingsLayerId: () => TBM_BUILDINGS_3D_LAYER,
+  vehicles3dLayerId: () => TBM_VEHICLES_3D_LAYER,
+  vehicle3dController: () => vehicle3dController,
+  activateVehicle: (routeId, vehicleId) => {
+    onMarkerActivate([routeId], { stopPropagation() {} }, null, vehicleId);
+  },
   rebuildMapOverlays: () => ensureMapOverlays(),
 };
 

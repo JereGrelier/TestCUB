@@ -1,0 +1,305 @@
+{
+  "vehiclePositions": [
+    {
+      "vehicleId": "ineo-tram-0",
+      "routeId": "tram-a",
+      "latitude": 44.8434,
+      "longitude": -0.5748,
+      "bearing": 249
+    },
+    {
+      "vehicleId": "ineo-tram-1",
+      "routeId": "tram-a",
+      "latitude": 44.8432,
+      "longitude": -0.5754666666666667,
+      "bearing": 249
+    },
+    {
+      "vehicleId": "ineo-tram-2",
+      "routeId": "tram-a",
+      "latitude": 44.842999999999996,
+      "longitude": -0.5761333333333333,
+      "bearing": 249
+    },
+    {
+      "vehicleId": "ineo-tram-3",
+      "routeId": "tram-a",
+      "latitude": 44.8428,
+      "longitude": -0.5768,
+      "bearing": 250
+    },
+    {
+      "vehicleId": "ineo-tram-4",
+      "routeId": "tram-a",
+      "latitude": 44.8426,
+      "longitude": -0.5775,
+      "bearing": 250
+    },
+    {
+      "vehicleId": "ineo-tram-5",
+      "routeId": "tram-a",
+      "latitude": 44.8424,
+      "longitude": -0.5781999999999999,
+      "bearing": 250
+    },
+    {
+      "vehicleId": "ineo-tram-6",
+      "routeId": "tram-a",
+      "latitude": 44.8422,
+      "longitude": -0.5789,
+      "bearing": 251
+    },
+    {
+      "vehicleId": "ineo-tram-7",
+      "routeId": "tram-a",
+      "latitude": 44.842,
+      "longitude": -0.5796666666666667,
+      "bearing": 251
+    },
+    {
+      "vehicleId": "ineo-tram-8",
+      "routeId": "tram-a",
+      "latitude": 44.8418,
+      "longitude": -0.5804333333333334,
+      "bearing": 251
+    },
+    {
+      "vehicleId": "ineo-tram-9",
+      "routeId": "tram-a",
+      "latitude": 44.8416,
+      "longitude": -0.5812,
+      "bearing": 250
+    },
+    {
+      "vehicleId": "ineo-tram-10",
+      "routeId": "tram-a",
+      "latitude": 44.8414,
+      "longitude": -0.5819333333333334,
+      "bearing": 250
+    },
+    {
+      "vehicleId": "ineo-tram-11",
+      "routeId": "tram-a",
+      "latitude": 44.8412,
+      "longitude": -0.5826666666666667,
+      "bearing": 250
+    },
+    {
+      "vehicleId": "ineo-tram-12",
+      "routeId": "tram-a",
+      "latitude": 44.841,
+      "longitude": -0.5834,
+      "bearing": 250
+    },
+    {
+      "vehicleId": "ineo-tram-13",
+      "routeId": "tram-b",
+      "latitude": 44.8442,
+      "longitude": -0.582,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-14",
+      "routeId": "tram-b",
+      "latitude": 44.84385,
+      "longitude": -0.58125,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-15",
+      "routeId": "tram-b",
+      "latitude": 44.8435,
+      "longitude": -0.5805,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-16",
+      "routeId": "tram-b",
+      "latitude": 44.843149999999994,
+      "longitude": -0.57975,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-17",
+      "routeId": "tram-b",
+      "latitude": 44.8428,
+      "longitude": -0.579,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-18",
+      "routeId": "tram-b",
+      "latitude": 44.84245,
+      "longitude": -0.5782499999999999,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-19",
+      "routeId": "tram-b",
+      "latitude": 44.8421,
+      "longitude": -0.5775,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-20",
+      "routeId": "tram-b",
+      "latitude": 44.841750000000005,
+      "longitude": -0.57675,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-21",
+      "routeId": "tram-b",
+      "latitude": 44.8414,
+      "longitude": -0.576,
+      "bearing": 121
+    },
+    {
+      "vehicleId": "ineo-tram-22",
+      "routeId": "tram-c",
+      "latitude": 44.8408,
+      "longitude": -0.5755,
+      "bearing": 295
+    },
+    {
+      "vehicleId": "ineo-tram-23",
+      "routeId": "tram-c",
+      "latitude": 44.8411,
+      "longitude": -0.57635,
+      "bearing": 295
+    },
+    {
+      "vehicleId": "ineo-tram-24",
+      "routeId": "tram-c",
+      "latitude": 44.8414,
+      "longitude": -0.5772,
+      "bearing": 294
+    },
+    {
+      "vehicleId": "ineo-tram-25",
+      "routeId": "tram-c",
+      "latitude": 44.8416,
+      "longitude": -0.5778,
+      "bearing": 294
+    },
+    {
+      "vehicleId": "ineo-tram-26",
+      "routeId": "tram-c",
+      "latitude": 44.8418,
+      "longitude": -0.5784,
+      "bearing": 294
+    },
+    {
+      "vehicleId": "ineo-tram-27",
+      "routeId": "tram-c",
+      "latitude": 44.842,
+      "longitude": -0.579,
+      "bearing": 294
+    },
+    {
+      "vehicleId": "ineo-tram-28",
+      "routeId": "tram-c",
+      "latitude": 44.8422,
+      "longitude": -0.5796,
+      "bearing": 294
+    },
+    {
+      "vehicleId": "ineo-tram-29",
+      "routeId": "tram-c",
+      "latitude": 44.8424,
+      "longitude": -0.5801999999999999,
+      "bearing": 294
+    },
+    {
+      "vehicleId": "ineo-tram-30",
+      "routeId": "tram-c",
+      "latitude": 44.8426,
+      "longitude": -0.5808,
+      "bearing": 295
+    },
+    {
+      "vehicleId": "ineo-tram-31",
+      "routeId": "tram-c",
+      "latitude": 44.8429,
+      "longitude": -0.58165,
+      "bearing": 295
+    },
+    {
+      "vehicleId": "ineo-tram-32",
+      "routeId": "tram-c",
+      "latitude": 44.8432,
+      "longitude": -0.5825,
+      "bearing": 295
+    },
+    {
+      "vehicleId": "bus-33",
+      "routeId": "line-7",
+      "latitude": 44.8395,
+      "longitude": -0.585,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-34",
+      "routeId": "line-7",
+      "latitude": 44.839733333333335,
+      "longitude": -0.5843333333333333,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-35",
+      "routeId": "line-7",
+      "latitude": 44.83996666666667,
+      "longitude": -0.5836666666666667,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-36",
+      "routeId": "line-7",
+      "latitude": 44.8402,
+      "longitude": -0.583,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-37",
+      "routeId": "line-7",
+      "latitude": 44.84043333333334,
+      "longitude": -0.5823333333333333,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-38",
+      "routeId": "line-7",
+      "latitude": 44.840666666666664,
+      "longitude": -0.5816666666666667,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-39",
+      "routeId": "line-7",
+      "latitude": 44.8409,
+      "longitude": -0.581,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-40",
+      "routeId": "line-7",
+      "latitude": 44.84113333333333,
+      "longitude": -0.5803333333333333,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-41",
+      "routeId": "line-7",
+      "latitude": 44.841366666666666,
+      "longitude": -0.5796666666666667,
+      "bearing": 65
+    },
+    {
+      "vehicleId": "bus-42",
+      "routeId": "line-7",
+      "latitude": 44.8416,
+      "longitude": -0.579,
+      "bearing": 65
+    }
+  ]
+}

@@ -9,15 +9,20 @@ const routesJson = readFileSync(path.join(__dirname, 'fixtures/routes.json'));
 const stopsJson = readFileSync(path.join(__dirname, 'fixtures/stops.json'));
 const vehiclesJson = readFileSync(path.join(__dirname, 'fixtures/vehicles.json'));
 const shapesIndexJson = readFileSync(path.join(__dirname, 'fixtures/shapes/index.json'));
-const shapeLine7Json = readFileSync(path.join(__dirname, 'fixtures/shapes/line-7.geojson'));
 
 async function mockShapeData(page) {
   await page.route('**/data/shapes/index.json', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: shapesIndexJson }),
   );
-  await page.route('**/data/shapes/line-7.geojson', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/geo+json', body: shapeLine7Json }),
-  );
+  await page.route('**/data/shapes/*.geojson', async (route) => {
+    const name = route.request().url().split('/').pop();
+    try {
+      const body = readFileSync(path.join(__dirname, 'fixtures/shapes', name));
+      return route.fulfill({ status: 200, contentType: 'application/geo+json', body });
+    } catch {
+      return route.fulfill({ status: 404, body: 'not found' });
+    }
+  });
 }
 
 async function mockApis(page, { shapes = true } = {}) {
@@ -211,6 +216,33 @@ test('fond OpenFreeMap sombre au chargement', async ({ page }) => {
     () => !!globalThis.__TBM_TEST__?.map?.().getSource?.('tbm-vehicles'),
     { timeout: 15_000 },
   );
+});
+
+test('véhicules 3D et popup', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await gotoApp(page, '#c=44.84100,-0.58100&z=16');
+  await page.evaluate(() => globalThis.__TBM_TEST__.setMap3dEnabled(true));
+  await page.waitForFunction(
+    () => globalThis.__TBM_TEST__.map().getPitch() > 40,
+    { timeout: 10_000 },
+  );
+  await page.waitForFunction(
+    () => {
+      const map = globalThis.__TBM_TEST__.map();
+      const serialized = map.getSource('tbm-vehicles-3d')?.serialize?.()?.data;
+      const layer = globalThis.__TBM_TEST__.vehicles3dLayerId();
+      const labelsHidden =
+        map.getLayoutProperty('tbm-vehicles-label', 'visibility') === 'none';
+      const layerOk = !!map.getLayer(layer);
+      return layerOk && labelsHidden && (serialized?.features?.length || 0) > 0;
+    },
+    { timeout: 20_000 },
+  );
+  await page.evaluate(() => globalThis.__TBM_TEST__.activateVehicle('line-7', 'bus-1'));
+  await expect(page.locator('.tbm-map-popup')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.tbm-map-popup')).toContainText('bus-1');
+  expect(errors.filter((m) => /Content Security Policy/i.test(m))).toHaveLength(0);
 });
 
 test('bascule vue 3D pitch et couches', async ({ page }) => {

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "tram-a",
+    "shortName": "A",
+    "longName": "Tram A (fixture)",
+    "color": "009739",
+    "textColor": "ffffff",
+    "type": 0
+  },
+  {
+    "id": "tram-b",
+    "shortName": "B",
+    "longName": "Tram B (fixture)",
+    "color": "e30613",
+    "textColor": "ffffff",
+    "type": 0
+  },
+  {
+    "id": "tram-c",
+    "shortName": "C",
+    "longName": "Tram C (fixture)",
+    "color": "0072bc",
+    "textColor": "ffffff",
+    "type": 0
+  },
+  {
+    "id": "line-7",
+    "shortName": "7",
+    "longName": "Bus 7 (fixture)",
+    "color": "1565c0",
+    "textColor": "ffffff",
+    "type": 3
+  }
+]

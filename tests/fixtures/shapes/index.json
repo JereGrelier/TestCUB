@@ -1,6 +1,9 @@
 {
   "version": 1,
   "routes": {
-    "line-7": "line-7.geojson"
+    "line-7": "line-7.geojson",
+    "tram-a": "tram-a.geojson",
+    "tram-b": "tram-b.geojson",
+    "tram-c": "tram-c.geojson"
   }
 }

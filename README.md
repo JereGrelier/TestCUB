@@ -137,6 +137,13 @@ npm run build:shapes
 
 Workflow hebdomadaire [`.github/workflows/update-shapes.yml`](.github/workflows/update-shapes.yml) : régénère et commit sur `main` si les fichiers changent.
 
+## Vue 3D et véhicules animés
+
+- Bascule **Vue 3D** (`#3d=1`) : pitch ~55°, bâtiments extrudés OpenFreeMap (plan uniquement, zoom 15+), boussole MapLibre.
+- En vue 3D, les véhicules passent en **empreintes extrudées** (tram / bus / boat) orientées et **animées** entre chaque snapshot GTFS-RT ; la couche symbole 2D reste utilisée en vue plate.
+- Implémentation : `js/vehicles-3d.js` + source GeoJSON `tbm-vehicles-3d` (`fill-extrusion`), sans bibliothèque 3D supplémentaire (pas de three.js/deck.gl : taille du bundle, CSP stricte, ~400 véhicules avec `setData` à chaque frame d’animation).
+- Mesure perf locale : `node scripts/perf-map.mjs` (Chromium headless / SwiftShader — voir commentaire du script).
+
 ## Limites
 
 - Rafraîchissement véhicules : ~12 s (configurable via `vehicleRefreshMs`).

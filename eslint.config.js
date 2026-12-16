@@ -46,6 +46,7 @@ export default [
         TbmAlerts: 'readonly',
         TbmTheme: 'readonly',
         TbmRouteShapes: 'readonly',
+        TbmVehicles3d: 'readonly',
         TBM_CONFIG: 'writable',
       },
     },
