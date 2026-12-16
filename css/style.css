@@ -9,6 +9,7 @@
   --panel-shadow: 0 4px 14px rgba(13, 39, 80, 0.1);
   --map-ctrl-bg: #ffffff;
   --map-ctrl-text: #1a2332;
+  --map-ctrl-link: #0d47a1;
   --radius: 14px;
   --focus-ring: #1e88e5;
   --alert-bg: #fff8e1;
@@ -26,12 +27,17 @@ html[data-theme='dark'] {
   --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
   --map-ctrl-bg: #1e2838;
   --map-ctrl-text: #e8eef7;
+  --map-ctrl-link: #64b5f6;
   --focus-ring: #90caf9;
   --alert-bg: #2a2418;
   --alert-border: #ffb300;
 }
 
 @media (prefers-color-scheme: dark) {
+  html:not([data-theme='light']) .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+    filter: brightness(0) invert(1);
+  }
+
   html:not([data-theme='light']) {
     --tbm-blue: #64b5f6;
     --tbm-blue-dark: #42a5f5;
@@ -43,6 +49,7 @@ html[data-theme='dark'] {
     --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
     --map-ctrl-bg: #1e2838;
     --map-ctrl-text: #e8eef7;
+    --map-ctrl-link: #64b5f6;
     --focus-ring: #90caf9;
     --alert-bg: #2a2418;
     --alert-border: #ffb300;
@@ -544,9 +551,41 @@ body:has(#alerts-banner:not([hidden])) #toolbar {
   color: #fff;
 }
 
+.tbm-basemap-ctrl button:not(.is-active) {
+  color: var(--map-ctrl-text);
+}
+
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group button {
   background: var(--map-ctrl-bg);
   color: var(--map-ctrl-text);
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: var(--map-ctrl-icon-filter, none);
+}
+
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-attrib.maplibregl-compact,
+.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  background-color: var(--map-ctrl-bg);
+  color: var(--map-ctrl-text);
+  box-shadow: var(--panel-shadow);
+  border-radius: 10px;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--map-ctrl-link);
+  font-weight: 600;
+}
+
+.maplibregl-ctrl-attrib a:hover,
+.maplibregl-ctrl-attrib a:focus-visible {
+  color: var(--tbm-blue-dark);
+  text-decoration: underline;
+}
+
+html[data-theme='dark'] .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+  filter: brightness(0) invert(1);
 }
 
 .marker-dimmed {
