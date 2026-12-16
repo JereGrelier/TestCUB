@@ -5,6 +5,8 @@
  * pan2dMsAvg / pan3dMsAvg: wall-clock ms per panBy([28,-18]) in headless Chromium
  * (SwiftShader software WebGL), averaged over 12 pans after two rAF ticks — not
  * device FPS; real GPUs are usually faster, software GL exaggerates fill-extrusion cost.
+ * anim3dFrameMsAvg / anim3dFrameMsMax: ms between rAF callbacks while 400 extruded
+ * vehicles interpolate (vue 3D on), measured in the same headless environment.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -112,6 +114,40 @@ async function runProbe() {
     await new Promise((r) => setTimeout(r, 700));
     const pan3dMsAvg = await panBench(map.getPitch());
 
+    const animItems = features.map((f) => ({
+      vehicle: {
+        vehicleId: f.properties.vehicleId,
+        routeId: f.properties.routeId,
+        latitude: f.geometry.coordinates[1],
+        longitude: f.geometry.coordinates[0],
+        bearing: f.properties.bearing,
+      },
+      meta: {
+        routeId: f.properties.routeId,
+        vehicleId: f.properties.vehicleId,
+        color: f.properties.color,
+        kind: f.properties.kind,
+        dim: false,
+        stopId: '',
+        stopStatus: '',
+      },
+    }));
+    globalThis.__TBM_TEST__.vehicle3dController().syncVehicles(animItems);
+
+    const frameSamples = [];
+    await new Promise((resolve) => {
+      let last = performance.now();
+      let count = 0;
+      const sample = (now) => {
+        frameSamples.push(now - last);
+        last = now;
+        count += 1;
+        if (count >= 45) resolve();
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+
     return {
       vehicleCount,
       setDataMsAvg: setDataTimes.reduce((a, b) => a + b, 0) / setDataTimes.length,
@@ -119,6 +155,8 @@ async function runProbe() {
       pan2dMsAvg,
       pan3dMsAvg,
       pan3dPitch: map.getPitch(),
+      anim3dFrameMsAvg: frameSamples.reduce((a, b) => a + b, 0) / frameSamples.length,
+      anim3dFrameMsMax: Math.max(...frameSamples),
     };
   });
 

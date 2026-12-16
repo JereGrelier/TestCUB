@@ -213,6 +213,29 @@ test('fond OpenFreeMap sombre au chargement', async ({ page }) => {
   );
 });
 
+test('véhicules 3D et popup', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await gotoApp(page, '#c=44.84100,-0.58100&z=16');
+  await page.evaluate(() => globalThis.__TBM_TEST__.setMap3dEnabled(true));
+  await page.waitForFunction(
+    () => globalThis.__TBM_TEST__.map().getPitch() > 40,
+    { timeout: 10_000 },
+  );
+  await page.waitForFunction(
+    () => {
+      const map = globalThis.__TBM_TEST__.map();
+      const serialized = map.getSource('tbm-vehicles-3d')?.serialize?.()?.data;
+      return (serialized?.features?.length || 0) > 0;
+    },
+    { timeout: 20_000 },
+  );
+  await page.evaluate(() => globalThis.__TBM_TEST__.activateVehicle('line-7', 'bus-1'));
+  await expect(page.locator('.tbm-map-popup')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.tbm-map-popup')).toContainText('bus-1');
+  expect(errors.filter((m) => /Content Security Policy/i.test(m))).toHaveLength(0);
+});
+
 test('bascule vue 3D pitch et couches', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
