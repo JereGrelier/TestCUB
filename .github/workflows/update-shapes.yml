@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   shapes:
@@ -21,14 +22,18 @@ jobs:
       - name: Build simplified shapes from GTFS static
         run: node scripts/build-shapes.mjs
 
-      - name: Commit data if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/shapes
-          if git diff --staged --quiet; then
-            echo "No shape data changes."
-            exit 0
-          fi
-          git commit -m "chore(data): refresh GTFS route shapes"
-          git push
+      - name: Open or update pull request for shape changes
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: 'chore(data): refresh GTFS route shapes'
+          title: 'chore(data): refresh GTFS route shapes'
+          branch: bot/gtfs-route-shapes
+          base: main
+          delete-branch: false
+          add-paths: |
+            data/shapes/**
+          body: |
+            Weekly refresh of simplified GTFS route geometries under `data/shapes/`.
+
+            ---
+            *Automated by [Update route shapes](.github/workflows/update-shapes.yml).*

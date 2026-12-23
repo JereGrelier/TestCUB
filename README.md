@@ -135,7 +135,7 @@ npm run build:shapes
 - Simplification Douglas–Peucker (~8 m par défaut), coordonnées arrondies à 5 décimales.
 - Écrit `data/shapes/index.json`, `meta.json` et un GeoJSON par ligne.
 
-Workflow hebdomadaire [`.github/workflows/update-shapes.yml`](.github/workflows/update-shapes.yml) : régénère et commit sur `main` si les fichiers changent.
+Workflow hebdomadaire [`.github/workflows/update-shapes.yml`](.github/workflows/update-shapes.yml) : régénère et ouvre (ou met à jour) une PR vers `main` si les fichiers changent.
 
 ## Vue 3D et véhicules animés
 
