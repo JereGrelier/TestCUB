@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-15T14:15:59.057Z",
+  "generatedAt": "2026-12-28T12:44:03.556Z",
   "simplifyToleranceM": 8,
-  "feedStartDate": "20261215",
-  "feedEndDate": "20270315",
-  "feedVersion": "15/12/2026-04:51",
+  "feedStartDate": "20261226",
+  "feedEndDate": "20270326",
+  "feedVersion": "28/12/2026-04:51",
   "gtfsSource": "https://bdx.mecatran.com/utw/ws/gtfsfeed/static/bordeaux?apiKey=<apiKey>",
   "routeIdMapping": "mecatran_api_route_id matches GTFS route_id (verified 1:1, 202 routes)",
   "routeCount": 128
